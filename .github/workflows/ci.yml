@@ -42,6 +42,7 @@ jobs:
         run: |
           python tools/export_models.py
           python tools/onnx_shapes.py models/resnet18.onnx models/resnet18.shapes
+          python tools/make_reference.py models/resnet18.onnx models/resnet18.ref
       - name: Configure
         run: cmake -S . -B build
       - name: Build

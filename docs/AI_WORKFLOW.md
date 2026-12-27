@@ -8,3 +8,4 @@ tiled CUDA matrix multiply.
 |---|---|---|---|
 | M0 | Project spec | Build system, CI, model export | Operator counts of the exported models |
 | M1 | | Graph, loader, shape inference, `mrt inspect` | Shapes of ResNet-18 against ONNX shape inference |
+| M2 | | CPU kernels, `Executable`, `mrt run`, `mrt compare` | Every intermediate tensor of ResNet-18 against ONNX Runtime |

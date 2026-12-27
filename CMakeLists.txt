@@ -123,7 +123,8 @@ add_library(mrt STATIC
   src/ir/shape.cpp
   src/ir/shape_inference.cpp
   src/loader/onnx_loader.cpp
-  src/runtime/executable.cpp)
+  src/runtime/executable.cpp
+  src/runtime/reference.cpp)
 # PUBLIC: code that links to mrt can also write #include "mrt/graph.hpp".
 target_include_directories(mrt PUBLIC include)
 # Turn on warnings. PRIVATE keeps them to our own code.
@@ -156,6 +157,8 @@ enable_testing()
 
 # Build one program that holds all the CPU tests.
 add_executable(mrt_tests
+  tests/cpu/allocation_test.cpp
+  tests/cpu/executable_test.cpp
   tests/cpu/graph_test.cpp
   tests/cpu/kernels_test.cpp
   tests/cpu/loader_test.cpp

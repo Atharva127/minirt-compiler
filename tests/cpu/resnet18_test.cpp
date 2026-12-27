@@ -2,6 +2,7 @@
 // without them:
 //   python tools/export_models.py
 //   python tools/onnx_shapes.py models/resnet18.onnx models/resnet18.shapes
+//   python tools/make_reference.py models/resnet18.onnx models/resnet18.ref
 
 #include <gtest/gtest.h>
 
@@ -11,12 +12,14 @@
 
 #include "mrt/graph.hpp"
 #include "mrt/loader.hpp"
+#include "mrt/reference.hpp"
 
 namespace mrt {
 namespace {
 
 const std::string kModel = std::string(MRT_MODEL_DIR) + "/resnet18.onnx";
 const std::string kShapes = std::string(MRT_MODEL_DIR) + "/resnet18.shapes";
+const std::string kReference = std::string(MRT_MODEL_DIR) + "/resnet18.ref";
 
 TEST(ResNet18, EveryShapeMatchesOnnxShapeInference) {
   std::ifstream file(kShapes);
@@ -36,6 +39,16 @@ TEST(ResNet18, EveryShapeMatchesOnnxShapeInference) {
     }
   }
   EXPECT_EQ(checked, expected.size());
+}
+
+TEST(ResNet18, EveryTensorMatchesOnnxRuntime) {
+  if (!std::ifstream(kReference + "/index.txt")) GTEST_SKIP() << "no reference results";
+  Graph g = load_onnx(kModel);
+  infer_shapes(g);
+  Executable exe(std::move(g), make_cpu_backend());
+  const std::vector<Comparison> results = compare_with_reference(exe, kReference);
+  EXPECT_EQ(results.size(), 69u);
+  for (const Comparison& r : results) EXPECT_LE(r.error, 1e-4) << r.tensor;
 }
 
 }  // namespace
