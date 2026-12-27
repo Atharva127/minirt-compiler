@@ -44,6 +44,8 @@ class CudaBackend : public Backend {
         return cuda::make_transpose(g, n, context_);
       case OpType::kBatchNormalization:
         return cuda::make_batch_norm(g, n, context_);
+      case OpType::kMaxPool:
+        return cuda::make_max_pool(g, n, context_);
       default:
         throw std::runtime_error("no CUDA kernel for " + to_string(n.op) + " (node '" +
                                  n.name + "')");

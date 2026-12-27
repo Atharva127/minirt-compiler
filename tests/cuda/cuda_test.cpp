@@ -122,5 +122,20 @@ TEST_F(Cuda, BatchNormalization) {
   expect_same(std::move(g));
 }
 
+
+TEST_F(Cuda, MaxPool) {
+  for (int round = 0; round < 20; ++round) {
+    Graph g;
+    const ValueId x =
+        input(g, "x", {{pick(1, 2), pick(1, 5), pick(9, 30), pick(9, 30)}});
+    g.add_output(node(g, OpType::kMaxPool, "y", {x},
+                      {{"kernel_shape", Ints{pick(2, 4), pick(2, 4)}},
+                       {"strides", Ints{pick(1, 3), pick(1, 3)}},
+                       {"dilations", Ints{pick(1, 2), pick(1, 2)}},
+                       {"pads", Ints{pick(0, 1), pick(0, 1), pick(0, 1), pick(0, 1)}}}));
+    expect_same(std::move(g));
+  }
+}
+
 }  // namespace
 }  // namespace mrt
