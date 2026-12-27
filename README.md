@@ -139,27 +139,38 @@ Six separate kernels would each read from GPU memory and write back to it. This 
 
 ## Results
 
-Measured on [TBD]. Median of 100 runs after 10 warmup runs. GPU times include copying the input and the output.
+Measured on a laptop with an Intel Core i5-11300H and an NVIDIA GeForce MX450, inside WSL2, plugged in and with other apps closed. Every number is the median of 100 runs after 10 warmup runs, or of 10 runs for the two slowest versions. GPU times include copying the input and the output. All rows, with the 95th percentiles, are in [results/benchmark.csv](results/benchmark.csv).
+
+![Latency of ResNet-18 and MiniLM](docs/images/latency.svg)
 
 | Latency | ResNet-18 | MiniLM |
 |---|---|---|
-| MiniRT, CPU, 1 thread | [TBD] | [TBD] |
-| MiniRT, CPU, 4 threads | [TBD] | [TBD] |
-| MiniRT, MX450 | [TBD] | [TBD] |
-| ONNX Runtime, CPU, 4 threads, no optimizations | [TBD] | [TBD] |
-| ONNX Runtime, CPU, 4 threads, all optimizations | [TBD] | [TBD] |
+| MiniRT, CPU, 1 thread | 105.9 ms | 67.3 ms |
+| MiniRT, CPU, 4 threads | 39.4 ms | 36.1 ms |
+| MiniRT, MX450 | 9.7 ms | 5.8 ms |
+| ONNX Runtime, CPU, 4 threads, no optimizations | 24.4 ms | 27.1 ms |
+| ONNX Runtime, CPU, 4 threads, all optimizations | 16.6 ms | 19.3 ms |
 
-| Matrix multiply version, ResNet-18 on one thread | Latency |
-|---|---|
-| 1: three simple loops | [TBD] |
-| 2: loop order changed | [TBD] |
-| 3: cache blocking and packing | [TBD] |
-| 4: AVX2 micro-kernel | [TBD] |
+On the CPU, ONNX Runtime is 2.4 times faster on ResNet-18 and 1.9 times faster on MiniLM. It was not measured on the GPU.
+
+![Latency by matrix multiply version](docs/images/matmul.svg)
+
+The way matrices are multiplied matters most. On one thread, the last version makes ResNet-18 24 times faster than the first.
 
 | GELU of MiniLM on the MX450 | Time |
 |---|---|
-| 6 separate kernels | [TBD] |
-| 1 generated kernel | [TBD] |
+| 6 separate kernels | 239 µs |
+| 1 generated kernel | 38 µs |
+
+| What the passes change | Without | With |
+|---|---|---|
+| ResNet-18, memory for intermediate tensors | 6.1 MiB | 3.8 MiB |
+| ResNet-18, CPU, 4 threads | 40.4 ms | 39.4 ms |
+| ResNet-18, MX450 | 10.2 ms | 9.7 ms |
+| MiniLM, CPU, 4 threads | 41.7 ms | 36.1 ms |
+| MiniLM, MX450 | 7.7 ms | 5.8 ms |
+
+"Without" still includes constant folding for MiniLM. Two settings that run the same kernels differed by up to 7 percent, so the passes make no clear difference to the speed of ResNet-18 on the CPU. They do save memory, and MiniLM gets faster from elementwise fusion.
 
 To measure all of this on your own machine, plug it in, close other programs, and run:
 
@@ -167,7 +178,7 @@ To measure all of this on your own machine, plug it in, close other programs, an
 .venv/bin/python tools/benchmark.py --mrt build-cuda/mrt
 ```
 
-The results go to `results/benchmark.csv`, with the hardware, the compiler flags and the commit in every row. The generated kernel has a benchmark of its own: configure with `-DMRT_BUILD_BENCH=ON` and run `build-cuda/mrt_bench --benchmark_filter=gelu`.
+The results replace `results/benchmark.csv`, with the hardware, the compiler flags and the commit in every row, and `tools/plot.py` draws the plots again. The generated kernel has a benchmark of its own: configure with `-DMRT_BUILD_BENCH=ON` and run `build-cuda/mrt_bench --benchmark_filter=gelu`.
 
 ## Limits
 
