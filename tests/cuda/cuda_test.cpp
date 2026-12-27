@@ -8,6 +8,7 @@
 #include <random>
 #include <string>
 
+#include "../cpu/minilm.hpp"
 #include "../cpu/test_util.hpp"
 #include "mrt/loader.hpp"
 #include "mrt/pass.hpp"
@@ -288,6 +289,37 @@ TEST_F(Cuda, LayerNormalization) {
       expect_same(std::move(g));
     }
   }
+}
+
+
+TEST_F(Cuda, Gather) {
+  Graph g;
+  const ValueId table = input(g, "table", {{5, 300}});
+  g.add_output(
+      node(g, OpType::kGather, "y", {table, test::int_list(g, "i", {4, 0, -1, 4})}));
+  expect_same(std::move(g));
+
+  Graph bad;
+  bad.add_output(node(bad, OpType::kGather, "y",
+                      {weight(bad, "table", {{2}}, {1, 2}),
+                       test::int_list(bad, "i", {1, 2, -3})}));
+  infer_shapes(bad);
+  Executable exe(std::move(bad), make_cuda_backend());
+  Floats y(3);
+  exe.run({}, {y.data()});
+  EXPECT_EQ(y[0], 2);
+  EXPECT_TRUE(std::isnan(y[1]) && std::isnan(y[2]));
+}
+
+TEST_F(Cuda, MiniLmMatchesOnnxRuntime) {
+  if (!std::ifstream(test::kMiniLm + ".ref/index.txt")) {
+    GTEST_SKIP() << "no reference results";
+  }
+  Executable exe(test::load_minilm_with_passes(), make_cuda_backend());
+  for (const Comparison& r : compare_with_reference(exe, test::kMiniLm + ".ref")) {
+    EXPECT_LE(r.error, 1e-4) << r.tensor;
+  }
+  test::check_sentences(make_cuda_backend());
 }
 
 }  // namespace
