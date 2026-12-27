@@ -61,4 +61,7 @@ class Executable {
 // Bytes in a value's tensor.
 std::size_t value_bytes(const Value& v);
 
+// Runs one node with constant inputs on the CPU and returns its output.
+std::vector<std::byte> evaluate_node(const Graph& g, NodeId id);
+
 }  // namespace mrt

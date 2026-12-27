@@ -19,6 +19,20 @@ using test::weight;
 using Floats = std::vector<float>;
 using Ints = std::vector<int64_t>;
 
+// Runs one pass, checks the graph, and returns whether the pass changed it.
+bool apply(std::unique_ptr<Pass> pass, Graph& g) {
+  PassManager manager;
+  manager.add(std::move(pass));
+  return manager.run(g).at(0).changed;
+}
+
+// The numbers in a constant.
+Floats floats(const Value& v) {
+  Floats result(v.constant.size() / sizeof(float));
+  std::memcpy(result.data(), v.constant.data(), v.constant.size());
+  return result;
+}
+
 // A pass made from a function, to test the PassManager itself.
 class FakePass : public Pass {
  public:
@@ -74,6 +88,40 @@ TEST(PassManager, ReleasesWeightsThatNothingUses) {
 TEST(PassManager, AcceptsAnEmptyGraph) {
   Graph g;
   EXPECT_TRUE(PassManager().run(g).empty());
+}
+
+
+TEST(ConstantFolding, RunsAWholeChainOfConstantNodes) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2}});
+  const ValueId a = weight(g, "a", {{2}}, {1, -5}), b = weight(g, "b", {{2}}, {2, 3});
+  const ValueId sum = node(g, OpType::kAdd, "sum", {a, b});        // 3, -2
+  const ValueId positive = node(g, OpType::kRelu, "relu", {sum});  // 3, 0
+  g.add_output(node(g, OpType::kAdd, "y", {x, positive}));
+  infer_shapes(g);
+  EXPECT_TRUE(apply(make_constant_folding(evaluate_node), g));
+  EXPECT_EQ(g.num_nodes(), 1u);
+  EXPECT_EQ(test::run(g, {{10, 20}}), (Floats{13, 20}));
+}
+
+TEST(ConstantFolding, CanFoldAGraphOutput) {
+  Graph g;
+  const ValueId a = weight(g, "a", {{2}}, {-1, 2});
+  g.add_output(node(g, OpType::kRelu, "y", {a}));
+  infer_shapes(g);
+  EXPECT_TRUE(apply(make_constant_folding(evaluate_node), g));
+  EXPECT_EQ(g.num_nodes(), 0u);
+  EXPECT_EQ(g.value(g.outputs()[0]).name, "y");
+  EXPECT_EQ(floats(g.value(g.outputs()[0])), (Floats{0, 2}));
+}
+
+TEST(ConstantFolding, LeavesNodesThatReadAGraphInput) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2}});
+  g.add_output(node(g, OpType::kAdd, "y", {x, weight(g, "a", {{2}})}));
+  infer_shapes(g);
+  EXPECT_FALSE(apply(make_constant_folding(evaluate_node), g));
+  EXPECT_EQ(g.num_nodes(), 1u);
 }
 
 }  // namespace

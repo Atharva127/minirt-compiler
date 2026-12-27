@@ -77,4 +77,19 @@ std::vector<std::byte> Executable::read(ValueId id) const {
   return bytes;
 }
 
+std::vector<std::byte> evaluate_node(const Graph& g, NodeId id) {
+  // Copy the node into a graph of its own and run that.
+  Graph single;
+  Node n = g.node(id);
+  for (ValueId& in : n.inputs) in = single.add_value(g.value(in));
+  n.outputs = {single.add_value(g.value(n.outputs.at(0)))};
+  const ValueId out = n.outputs[0];
+  single.add_node(std::move(n));
+  single.add_output(out);
+
+  std::vector<std::byte> result(value_bytes(single.value(out)));
+  Executable(std::move(single), make_cpu_backend()).run({}, {result.data()});
+  return result;
+}
+
 }  // namespace mrt

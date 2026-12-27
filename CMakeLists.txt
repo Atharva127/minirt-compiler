@@ -123,7 +123,9 @@ add_library(mrt STATIC
   src/ir/shape.cpp
   src/ir/shape_inference.cpp
   src/loader/onnx_loader.cpp
+  src/passes/constant_folding.cpp
   src/passes/pass_manager.cpp
+  src/passes/rewrite.cpp
   src/runtime/executable.cpp
   src/runtime/reference.cpp)
 # PUBLIC: code that links to mrt can also write #include "mrt/graph.hpp".
