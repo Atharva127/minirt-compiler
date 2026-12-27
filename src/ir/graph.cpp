@@ -94,6 +94,23 @@ void Graph::replace_all_uses(ValueId from, ValueId to) {
   std::replace(outputs_.begin(), outputs_.end(), from, to);
 }
 
+void Graph::unlink_inputs(NodeId id) {
+  for (const ValueId in : node(id).inputs) {
+    // Drop one entry per use. If the node reads the value twice, this runs twice.
+    std::vector<NodeId>& users = value(in).users;
+    const auto it = std::find(users.begin(), users.end(), id);
+    if (it != users.end()) users.erase(it);
+  }
+}
+
+void Graph::set_inputs(NodeId id, std::vector<ValueId> inputs) {
+  Node& n = node(id);
+  for (const ValueId in : inputs) value(in);  // throws before anything has changed
+  unlink_inputs(id);
+  for (const ValueId in : inputs) value(in).users.push_back(id);
+  n.inputs = std::move(inputs);
+}
+
 void Graph::erase_node(NodeId id) {
   const Node& n = node(id);
   for (const ValueId out : n.outputs) {
@@ -102,12 +119,7 @@ void Graph::erase_node(NodeId id) {
                                value(out).name + "' is still used");
     }
   }
-  for (const ValueId in : n.inputs) {
-    // Drop one entry per use. If the node reads the value twice, this runs twice.
-    std::vector<NodeId>& users = value(in).users;
-    const auto it = std::find(users.begin(), users.end(), id);
-    if (it != users.end()) users.erase(it);
-  }
+  unlink_inputs(id);
   for (const ValueId out : n.outputs) value(out).producer = -1;
   nodes_[id].reset();
 }

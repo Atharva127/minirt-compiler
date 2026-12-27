@@ -55,4 +55,7 @@ std::unique_ptr<Pass> make_dead_code_removal();
 // Merges nodes with the same operator, inputs and attributes.
 std::unique_ptr<Pass> make_common_subexpression_removal();
 
+// Merges a batch norm into the weights of the convolution before it.
+std::unique_ptr<Pass> make_batch_norm_folding();
+
 }  // namespace mrt

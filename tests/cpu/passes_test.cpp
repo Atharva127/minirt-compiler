@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <functional>
 
 #include "test_util.hpp"
@@ -231,6 +232,89 @@ TEST(CommonSubexpressionRemoval, KeepsBothGraphOutputs) {
   g.add_output(node(g, OpType::kRelu, "a", {x}));
   g.add_output(node(g, OpType::kRelu, "b", {x}));
   EXPECT_FALSE(apply(make_common_subexpression_removal(), g));
+}
+
+
+// x (1x2x3x3) -> Conv -> BatchNormalization, with weights that are all different.
+struct ConvBatchNorm {
+  Graph g;
+  ValueId x = input(g, "x", {{1, 2, 3, 3}});
+  ValueId w = weight(g, "w", {{2, 2, 2, 2}},
+                     {1, -2, 3, 0.5f, -1, 2, 0.25f, 1, 2, 2, -3, 1, 0, 1, -1, 4});
+  ValueId b = weight(g, "b", {{2}}, {0.5f, -1.5f});
+  ValueId gamma = weight(g, "gamma", {{2}}, {2, 0.5f});
+  ValueId beta = weight(g, "beta", {{2}}, {-1, 3});
+  ValueId mean = weight(g, "mean", {{2}}, {0.75f, -2});
+  ValueId var = weight(g, "var", {{2}}, {4, 0.25f});
+  ValueId conv, bn;
+
+  explicit ConvBatchNorm(bool with_bias) {
+    conv = node(g, OpType::kConv, "conv",
+                with_bias ? std::vector<ValueId>{x, w, b} : std::vector<ValueId>{x, w});
+    bn = node(g, OpType::kBatchNormalization, "bn", {conv, gamma, beta, mean, var},
+              {{"epsilon", 0.01f}});
+  }
+};
+
+const Floats kImage = {1, 2, 3, 4,  5, 6, 7, 8,  9,  // channel 0
+                       9, 7, 5, -3, 1, 0, 2, -4, 6};
+
+void expect_near(const Floats& got, const Floats& want) {
+  ASSERT_EQ(got.size(), want.size());
+  for (std::size_t i = 0; i < got.size(); ++i) {
+    EXPECT_NEAR(got[i], want[i], 1e-5 * (1 + std::abs(want[i]))) << "element " << i;
+  }
+}
+
+TEST(BatchNormFolding, GivesTheSameResultWithOneNode) {
+  for (const bool with_bias : {true, false}) {
+    ConvBatchNorm c(with_bias);
+    c.g.add_output(c.bn);
+    infer_shapes(c.g);
+    const Floats before = test::run(c.g, {kImage});
+    EXPECT_TRUE(apply(make_batch_norm_folding(), c.g));
+    EXPECT_EQ(c.g.num_nodes(), 1u);
+    EXPECT_EQ(c.g.value(c.g.outputs()[0]).name, "bn");
+    expect_near(test::run(c.g, {kImage}), before);
+  }
+}
+
+TEST(BatchNormFolding, StopsAtASkipConnection) {
+  ConvBatchNorm c(true);
+  // The convolution's own output is read a second time.
+  c.g.add_output(node(c.g, OpType::kAdd, "y", {c.bn, c.conv}));
+  infer_shapes(c.g);
+  EXPECT_FALSE(apply(make_batch_norm_folding(), c.g));
+}
+
+TEST(BatchNormFolding, StopsAtAGraphOutput) {
+  ConvBatchNorm c(true);
+  c.g.add_output(c.bn);
+  c.g.add_output(c.conv);
+  infer_shapes(c.g);
+  EXPECT_FALSE(apply(make_batch_norm_folding(), c.g));
+}
+
+TEST(BatchNormFolding, NeedsConstantWeights) {
+  Graph g;
+  const ValueId x = input(g, "x", {{1, 1, 2, 2}});
+  const ValueId w = input(g, "w", {{1, 1, 1, 1}});  // not known until the model runs
+  const ValueId conv = node(g, OpType::kConv, "conv", {x, w});
+  const ValueId p = weight(g, "p", {{1}}, {1});
+  g.add_output(node(g, OpType::kBatchNormalization, "bn", {conv, p, p, p, p}));
+  infer_shapes(g);
+  EXPECT_FALSE(apply(make_batch_norm_folding(), g));
+}
+
+TEST(BatchNormFolding, DoesNotChangeAWeightThatAnotherNodeShares) {
+  ConvBatchNorm c(true);
+  const ValueId other = node(c.g, OpType::kConv, "other", {c.x, c.w, c.b});
+  c.g.add_output(node(c.g, OpType::kAdd, "y", {c.bn, other}));
+  infer_shapes(c.g);
+  const Floats before = test::run(c.g, {kImage});
+  EXPECT_TRUE(apply(make_batch_norm_folding(), c.g));
+  EXPECT_EQ(c.g.num_nodes(), 3u);
+  expect_near(test::run(c.g, {kImage}), before);
 }
 
 }  // namespace

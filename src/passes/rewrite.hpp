@@ -9,4 +9,9 @@ namespace mrt {
 // also takes over its name, so results can still be found by name.
 void replace_node(Graph& g, NodeId id, ValueId to);
 
+// Whether the node that reads `middle` can be merged into the node that writes it.
+// That removes `middle`, so nothing else may need it: it must have exactly one user,
+// and must not be a graph output.
+bool can_merge(const Graph& g, ValueId middle);
+
 }  // namespace mrt

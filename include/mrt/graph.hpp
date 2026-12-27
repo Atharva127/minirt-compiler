@@ -86,6 +86,8 @@ class Graph {
 
   // Everything that read `from`, including the graph's outputs, now reads `to`.
   void replace_all_uses(ValueId from, ValueId to);
+  // Makes a node read these values instead of its current inputs.
+  void set_inputs(NodeId id, std::vector<ValueId> inputs);
   void erase_node(NodeId id);  // throws if an output is still used
 
   // Every node after the nodes it depends on. Throws on a cycle. Among nodes that
@@ -113,6 +115,8 @@ class Graph {
   std::vector<Value> values_;
   std::vector<std::optional<Node>> nodes_;  // an erased node leaves an empty slot
   std::vector<ValueId> inputs_, outputs_;
+
+  void unlink_inputs(NodeId id);  // removes the node from the users of its inputs
 };
 
 // The graph in Graphviz format, for `dot -Tsvg`.

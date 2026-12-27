@@ -70,6 +70,21 @@ TEST(Graph, ReplaceAllUsesAlsoUpdatesGraphOutputs) {
   EXPECT_NO_THROW(c.g.verify());
 }
 
+TEST(Graph, SetInputsRelinksBothSides) {
+  Graph g;
+  const ValueId x = input(g, "x", {{4}}), y = input(g, "y", {{4}});
+  const ValueId sum = node(g, OpType::kAdd, "sum", {x, x});
+  g.add_output(sum);
+  const NodeId id = g.value(sum).producer;
+  g.set_inputs(id, {x, y});  // x goes from two uses to one
+  EXPECT_EQ(g.value(x).users, std::vector<NodeId>{id});
+  EXPECT_EQ(g.value(y).users, std::vector<NodeId>{id});
+  EXPECT_NO_THROW(g.verify());
+
+  EXPECT_THROW(g.set_inputs(id, {x, 99}), std::out_of_range);
+  EXPECT_NO_THROW(g.verify());  // the failed call changed nothing
+}
+
 TEST(Graph, EraseNodeRefusesWhileAnOutputIsUsed) {
   Chain c;
   expect_error([&] { c.g.erase_node(c.node_a); }, "still used");  // read by b

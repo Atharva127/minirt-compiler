@@ -11,4 +11,9 @@ void replace_node(Graph& g, NodeId id, ValueId to) {
   std::swap(g.value(out).name, g.value(to).name);
 }
 
+bool can_merge(const Graph& g, ValueId middle) {
+  const Value& v = g.value(middle);
+  return v.producer != -1 && v.users.size() == 1 && !g.is_output(middle);
+}
+
 }  // namespace mrt
