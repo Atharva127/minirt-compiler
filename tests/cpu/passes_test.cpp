@@ -124,5 +124,57 @@ TEST(ConstantFolding, LeavesNodesThatReadAGraphInput) {
   EXPECT_EQ(g.num_nodes(), 1u);
 }
 
+
+TEST(NoopRemoval, DropsIdentityAndReshapesToTheSameShape) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 2}});
+  const ValueId a = node(g, OpType::kIdentity, "a", {x});
+  const ValueId b = node(g, OpType::kReshape, "b", {a, test::int_list(g, "s", {2, -1})});
+  const ValueId c = node(g, OpType::kFlatten, "c", {b});
+  g.add_output(node(g, OpType::kRelu, "y", {c}));
+  infer_shapes(g);
+  EXPECT_TRUE(apply(make_noop_removal(), g));
+  EXPECT_EQ(g.num_nodes(), 1u);
+  EXPECT_EQ(test::run(g, {{-1, 2, 3, 4}}), (Floats{0, 2, 3, 4}));
+}
+
+TEST(NoopRemoval, KeepsAReshapeThatChangesTheShape) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 2}});
+  const ValueId a = node(g, OpType::kReshape, "a", {x, test::int_list(g, "s", {4})});
+  g.add_output(node(g, OpType::kRelu, "y", {a}));
+  infer_shapes(g);
+  EXPECT_FALSE(apply(make_noop_removal(), g));
+}
+
+TEST(NoopRemoval, KeepsAGraphOutput) {
+  Graph g;
+  g.add_output(node(g, OpType::kIdentity, "y", {input(g, "x", {{2}})}));
+  infer_shapes(g);
+  EXPECT_FALSE(apply(make_noop_removal(), g));
+  EXPECT_EQ(g.value(g.outputs()[0]).name, "y");
+}
+
+// x -> Transpose(first) -> Transpose(second) -> Relu. Returns whether the second
+// transpose was dropped.
+bool transposes_cancel(const Ints& first, const Ints& second) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 3, 4}});
+  const ValueId a = node(g, OpType::kTranspose, "a", {x}, {{"perm", first}});
+  const ValueId b = node(g, OpType::kTranspose, "b", {a}, {{"perm", second}});
+  const ValueId y = node(g, OpType::kRelu, "y", {b});
+  g.add_output(y);
+  infer_shapes(g);
+  const bool changed = apply(make_noop_removal(), g);
+  EXPECT_EQ(g.node(g.value(y).producer).inputs[0], changed ? x : b);
+  return changed;
+}
+
+TEST(NoopRemoval, DropsTransposesOnlyIfTheyCancel) {
+  EXPECT_TRUE(transposes_cancel({0, 2, 1}, {0, 2, 1}));
+  EXPECT_TRUE(transposes_cancel({1, 2, 0}, {2, 0, 1}));
+  EXPECT_FALSE(transposes_cancel({1, 2, 0}, {1, 2, 0}));
+}
+
 }  // namespace
 }  // namespace mrt

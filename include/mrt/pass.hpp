@@ -45,4 +45,8 @@ using NodeEvaluator = std::function<std::vector<std::byte>(const Graph&, NodeId)
 // Runs nodes whose inputs are all constants now, and stores the result as a constant.
 std::unique_ptr<Pass> make_constant_folding(NodeEvaluator evaluate);
 
+// Drops nodes whose output is a copy of a tensor that exists already: Identity, a
+// reshape to the same shape, and the second of two transposes that cancel out.
+std::unique_ptr<Pass> make_noop_removal();
+
 }  // namespace mrt

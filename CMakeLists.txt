@@ -125,6 +125,7 @@ add_library(mrt STATIC
   src/ir/shape_inference.cpp
   src/loader/onnx_loader.cpp
   src/passes/constant_folding.cpp
+  src/passes/noop_removal.cpp
   src/passes/pass_manager.cpp
   src/passes/rewrite.cpp
   src/runtime/executable.cpp
