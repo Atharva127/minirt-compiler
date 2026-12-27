@@ -47,11 +47,10 @@ class CpuBackend : public Backend {
     switch (n.op) {
       case OpType::kRelu:
         return cpu::make_relu(g, n);
-      case OpType::kAdd:
-        return cpu::make_add(g, n);
       case OpType::kFlatten:
       case OpType::kIdentity:
       case OpType::kReshape:
+      case OpType::kUnsqueeze:
         return cpu::make_flatten(g, n);
       case OpType::kGlobalAveragePool:
         return cpu::make_global_average_pool(g, n);
@@ -66,6 +65,18 @@ class CpuBackend : public Backend {
         return cpu::make_conv_im2col(g, n, version_, pool_, threads_);
       case OpType::kTranspose:
         return cpu::make_transpose(g, n);
+      case OpType::kAdd:
+      case OpType::kSub:
+      case OpType::kMul:
+      case OpType::kDiv:
+      case OpType::kErf:
+      case OpType::kAnd:
+      case OpType::kEqual:
+      case OpType::kGreaterOrEqual:
+      case OpType::kWhere:
+      case OpType::kExpand:
+      case OpType::kCast:
+        return cpu::make_elementwise(g, n);
     }
     throw std::logic_error("no CPU kernel for " + to_string(n.op));
   }

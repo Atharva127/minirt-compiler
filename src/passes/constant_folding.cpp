@@ -20,11 +20,14 @@ class ConstantFolding : public Pass {
       const Node& n = g.node(id);
       const bool all_constant =
           std::all_of(n.inputs.begin(), n.inputs.end(),
-                      [&g](ValueId in) { return !g.value(in).constant.empty(); });
-      if (n.inputs.empty() || n.outputs.size() != 1 || !all_constant) continue;
+                      [&g](ValueId in) { return g.value(in).is_constant(); });
+      const bool is_shape = n.op == OpType::kShape;
+      if (n.inputs.empty() || n.outputs.size() != 1) continue;
+      if (!all_constant && !is_shape) continue;
 
       Value result = g.value(n.outputs[0]);  // copies the name, dtype and shape
-      result.constant = evaluate_(g, id);
+      result.constant =
+          is_shape ? dims_as_bytes(g.value(n.inputs[0]).shape) : evaluate_(g, id);
       replace_node(g, id, g.add_value(std::move(result)));
       changed = true;
     }

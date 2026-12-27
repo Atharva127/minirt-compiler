@@ -5,7 +5,7 @@
 namespace mrt::cpu {
 namespace {
 
-// Flatten, Reshape and Identity change the shape at most, so the elements are copied
+// Flatten, Reshape, Unsqueeze and Identity change the shape at most, so the elements are copied
 // as they are.
 class Flatten : public Kernel {
  public:

@@ -30,9 +30,10 @@ DType to_dtype(int32_t onnx_type, const std::string& tensor) {
   }
 }
 
-Shape to_shape(const std::vector<int64_t>& dims, const std::string& tensor) {
+Shape to_shape(const std::vector<int64_t>& dims, const std::string& tensor,
+               int64_t min_dim) {
   for (const int64_t dim : dims) {
-    if (dim < 1 || dim > std::numeric_limits<int32_t>::max()) {
+    if (dim < min_dim || dim > std::numeric_limits<int32_t>::max()) {
       throw std::runtime_error("tensor '" + tensor + "' has invalid dimension " +
                                std::to_string(dim));
     }
@@ -59,7 +60,7 @@ Value to_constant(const onnx::TensorProto& tensor) {
   Value v;
   v.name = tensor.name();
   v.dtype = to_dtype(tensor.data_type(), v.name);
-  v.shape = to_shape({tensor.dims().begin(), tensor.dims().end()}, v.name);
+  v.shape = to_shape({tensor.dims().begin(), tensor.dims().end()}, v.name, 0);
 
   if (!tensor.raw_data().empty()) {
     // raw_data is little-endian, which is also how x86 stores numbers.
@@ -100,7 +101,7 @@ Value to_input(const onnx::ValueInfoProto& info) {
   Value v;
   v.name = info.name();
   v.dtype = to_dtype(type.elem_type(), v.name);
-  v.shape = to_shape(dims, v.name);
+  v.shape = to_shape(dims, v.name, 1);
   return v;
 }
 
@@ -139,10 +140,45 @@ ValueId find(const Names& names, const std::string& name, const std::string& rea
   return it->second;
 }
 
+// The tensor stored in the attribute "value" of a node.
+Value tensor_attribute(const onnx::NodeProto& proto, const std::string& node) {
+  for (const onnx::AttributeProto& attr : proto.attribute()) {
+    if (attr.name() == "value" && attr.type() == onnx::AttributeProto::TENSOR) {
+      return to_constant(attr.t());
+    }
+  }
+  throw std::runtime_error(proto.op_type() + " node '" + node +
+                           "' has no attribute 'value' with a tensor");
+}
+
 void add_node(Graph& g, Names& names, const onnx::NodeProto& proto) {
   // Exporters may leave the node name empty. Its first output is always named.
   const std::string name =
       proto.name().empty() && proto.output_size() > 0 ? proto.output(0) : proto.name();
+  // The exporter also stores constants in nodes. To MiniRT they are weights.
+  if (proto.op_type() == "Constant") {
+    Value v = tensor_attribute(proto, name);
+    v.name = proto.output(0);
+    add_named(g, names, std::move(v));
+    return;
+  }
+  // ConstantOfShape fills a new tensor with one value, which Expand can do too.
+  if (proto.op_type() == "ConstantOfShape") {
+    Value fill = tensor_attribute(proto, name);
+    fill.name = name + ".fill";
+    fill.shape = {};
+    Node n;
+    n.op = OpType::kExpand;
+    n.name = name;
+    n.inputs = {g.add_value(std::move(fill)),
+                find(names, proto.input(0), "node '" + name + "'")};
+    Value v;
+    v.name = proto.output(0);
+    n.outputs = {add_named(g, names, std::move(v))};
+    g.add_node(std::move(n));
+    return;
+  }
+
   const bool standard = proto.domain().empty() || proto.domain() == "ai.onnx";
   const auto op = op_from_string(proto.op_type());
   if (!standard || !op) {

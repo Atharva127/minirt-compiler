@@ -26,11 +26,8 @@ int64_t num_elements(const Shape& shape);
 // For example "1x3x224x224", or "scalar".
 std::string to_string(const Shape& shape);
 
-class Graph;
-
-// Fills in the shape and dtype of every node output, from the graph inputs and
-// weights onwards. Throws, naming the node, if an operator cannot accept its
-// inputs or uses a setting MiniRT does not support.
-void infer_shapes(Graph& g);
+// The dimensions as the contents of an int64 tensor. This is what the ONNX operator
+// Shape returns.
+std::vector<std::byte> dims_as_bytes(const Shape& shape);
 
 }  // namespace mrt

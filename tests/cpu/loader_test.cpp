@@ -160,5 +160,48 @@ TEST(Loader, SurvivesRandomDamage) {
   }
 }
 
+
+TEST(Loader, ReadsConstantNodesAsWeights) {
+  onnx::ModelProto model = tiny_model();
+  onnx::GraphProto& graph = *model.mutable_graph();
+  // Move the first weight into a Constant node at the start.
+  const onnx::TensorProto w1 = graph.initializer(0);
+  graph.mutable_initializer()->DeleteSubrange(0, 1);
+  onnx::NodeProto* n = test::add_node(graph, "Constant", "c", {}, "w1");
+  onnx::AttributeProto* attr = n->add_attribute();
+  attr->set_name("value");
+  attr->set_type(onnx::AttributeProto::TENSOR);
+  *attr->mutable_t() = w1;
+  for (int i = graph.node_size() - 1; i > 0; --i) {
+    graph.mutable_node()->SwapElements(i, i - 1);
+  }
+  EXPECT_EQ(parse(model).num_nodes(), 3u);
+  graph.mutable_node(0)->clear_attribute();
+  expect_error([&] { parse(model); }, "Constant node 'c' has no attribute 'value'");
+}
+
+TEST(Loader, TurnsConstantOfShapeIntoExpand) {
+  onnx::ModelProto model = tiny_model();
+  onnx::GraphProto& graph = *model.mutable_graph();
+  onnx::TensorProto* shape = graph.add_initializer();
+  shape->set_name("shape");
+  shape->set_data_type(onnx::TensorProto::INT64);
+  shape->add_dims(2);
+  shape->add_int64_data(2);
+  shape->add_int64_data(3);
+  onnx::NodeProto* n = test::add_node(graph, "ConstantOfShape", "fill", {"shape"}, "ones");
+  onnx::AttributeProto* attr = n->add_attribute();
+  attr->set_name("value");
+  attr->set_type(onnx::AttributeProto::TENSOR);
+  attr->mutable_t()->set_data_type(onnx::TensorProto::INT64);
+  attr->mutable_t()->add_dims(1);
+  attr->mutable_t()->add_int64_data(1);
+  graph.add_output()->set_name("ones");
+  Graph g = parse(model);
+  infer_shapes(g);
+  EXPECT_EQ(g.value(g.outputs()[1]).shape, (Shape{{2, 3}}));
+  EXPECT_EQ(g.value(g.outputs()[1]).dtype, DType::kInt64);
+}
+
 }  // namespace
 }  // namespace mrt

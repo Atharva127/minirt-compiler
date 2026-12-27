@@ -1,5 +1,6 @@
 #include "mrt/shape.hpp"
 
+#include <cstring>
 #include <stdexcept>
 
 namespace mrt {
@@ -50,6 +51,12 @@ std::string to_string(const Shape& shape) {
     text += std::to_string(dim);
   }
   return text;
+}
+
+std::vector<std::byte> dims_as_bytes(const Shape& shape) {
+  std::vector<std::byte> bytes(shape.dims.size() * sizeof(int64_t));
+  if (!bytes.empty()) std::memcpy(bytes.data(), shape.dims.data(), bytes.size());
+  return bytes;
 }
 
 }  // namespace mrt

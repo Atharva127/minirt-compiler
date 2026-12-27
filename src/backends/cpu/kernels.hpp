@@ -9,7 +9,6 @@
 namespace mrt::cpu {
 
 std::unique_ptr<Kernel> make_relu(const Graph& g, const Node& n);
-std::unique_ptr<Kernel> make_add(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_flatten(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_global_average_pool(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_max_pool(const Graph& g, const Node& n);
@@ -21,6 +20,8 @@ std::unique_ptr<Kernel> make_conv_direct(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_conv_im2col(const Graph& g, const Node& n, int version,
                                          ThreadPool& pool, int threads);
 std::unique_ptr<Kernel> make_transpose(const Graph& g, const Node& n);
+// Add, Sub, Mul, Div, Erf, And, Equal, GreaterOrEqual, Where, Expand and Cast.
+std::unique_ptr<Kernel> make_elementwise(const Graph& g, const Node& n);
 
 // The last step of a kernel whose node may have a Relu merged into it.
 class Activation {

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -27,6 +28,11 @@ struct Value {
   std::vector<std::byte> constant;  // empty unless this is a weight or folded constant
   NodeId producer = -1;             // -1 for graph inputs and constants
   std::vector<NodeId> users;        // one entry per use, so Add(x, x) is listed twice
+
+  // Whether the contents are known. That includes a constant without any elements.
+  bool is_constant() const {
+    return producer == -1 && (!constant.empty() || num_elements(shape) == 0);
+  }
 };
 
 using Attr = std::variant<int64_t, float, std::string, std::vector<int64_t>>;
@@ -43,6 +49,24 @@ enum class OpType {
   kIdentity,
   kReshape,
   kTranspose,
+  kSub,
+  kMul,
+  kDiv,
+  kErf,
+  kMatMul,
+  kSoftmax,
+  kLayerNormalization,
+  kGather,
+  kGatherElements,
+  kCast,
+  kAnd,
+  kEqual,
+  kGreaterOrEqual,
+  kExpand,
+  kWhere,
+  kConcat,
+  kUnsqueeze,
+  kShape,
 };
 
 // The ONNX name of an operator, such as "Conv".
@@ -121,6 +145,18 @@ class Graph {
 
   void unlink_inputs(NodeId id);  // removes the node from the users of its inputs
 };
+
+// Computes the output of a node whose inputs are all constants. The graph cannot do that
+// itself, because running a node takes a backend.
+using NodeEvaluator = std::function<std::vector<std::byte>(const Graph&, NodeId)>;
+
+// Fills in the shape and dtype of every node output, from the graph inputs and
+// weights onwards. Throws, naming the node, if an operator cannot accept its
+// inputs or uses a setting MiniRT does not support.
+//
+// Some models compute the target of a Reshape with other nodes. Those need `evaluate`,
+// which runs these nodes. The graph keeps them.
+void infer_shapes(Graph& g, const NodeEvaluator& evaluate = {});
 
 // The graph in Graphviz format, for `dot -Tsvg`.
 std::string to_dot(const Graph& g);

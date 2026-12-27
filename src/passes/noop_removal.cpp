@@ -12,7 +12,11 @@ ValueId copied_value(const Graph& g, const Node& n) {
       return in;
     case OpType::kFlatten:
     case OpType::kReshape:
+    case OpType::kExpand:
+    case OpType::kUnsqueeze:
       return in_shape == g.value(n.outputs.at(0)).shape ? in : -1;
+    case OpType::kCast:
+      return g.value(in).dtype == g.value(n.outputs.at(0)).dtype ? in : -1;
     case OpType::kTranspose: {
       const NodeId before = g.value(in).producer;
       if (before == -1 || g.node(before).op != OpType::kTranspose) return -1;

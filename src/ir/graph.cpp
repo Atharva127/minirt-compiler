@@ -19,7 +19,16 @@ constexpr OpName kOpNames[] = {
     {OpType::kMaxPool, "MaxPool"}, {OpType::kGlobalAveragePool, "GlobalAveragePool"},
     {OpType::kFlatten, "Flatten"}, {OpType::kGemm, "Gemm"},
     {OpType::kIdentity, "Identity"}, {OpType::kReshape, "Reshape"},
-    {OpType::kTranspose, "Transpose"},
+    {OpType::kTranspose, "Transpose"}, {OpType::kSub, "Sub"},
+    {OpType::kMul, "Mul"},         {OpType::kDiv, "Div"},
+    {OpType::kErf, "Erf"},         {OpType::kMatMul, "MatMul"},
+    {OpType::kSoftmax, "Softmax"}, {OpType::kLayerNormalization, "LayerNormalization"},
+    {OpType::kGather, "Gather"},   {OpType::kGatherElements, "GatherElements"},
+    {OpType::kCast, "Cast"},       {OpType::kAnd, "And"},
+    {OpType::kEqual, "Equal"},     {OpType::kGreaterOrEqual, "GreaterOrEqual"},
+    {OpType::kExpand, "Expand"},   {OpType::kWhere, "Where"},
+    {OpType::kConcat, "Concat"},   {OpType::kUnsqueeze, "Unsqueeze"},
+    {OpType::kShape, "Shape"},
 };
 
 template <typename T>
@@ -209,7 +218,7 @@ void Graph::verify() const {
       fail("'" + v.name + "' lists a producer that does not write it");
     }
 
-    const int sources = (v.producer != -1) + !v.constant.empty() + is_input(id);
+    const int sources = (v.producer != -1) + v.is_constant() + is_input(id);
     if (sources > 1) fail("'" + v.name + "' has more than one source");
     if (sources == 0 && (!v.users.empty() || is_output(id))) {
       fail("'" + v.name + "' is used, but nothing produces it");

@@ -3,7 +3,6 @@
 #pragma once
 
 #include <cstddef>
-#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -38,15 +37,12 @@ class PassManager {
   std::vector<std::unique_ptr<Pass>> passes_;
 };
 
-// Computes the output of a node whose inputs are all constants. A pass cannot do that
-// itself, because running a node takes a backend.
-using NodeEvaluator = std::function<std::vector<std::byte>(const Graph&, NodeId)>;
-
 // Runs nodes whose inputs are all constants now, and stores the result as a constant.
+// The output of a Shape node is always known, because shapes are fixed.
 std::unique_ptr<Pass> make_constant_folding(NodeEvaluator evaluate);
 
 // Drops nodes whose output is a copy of a tensor that exists already: Identity, a
-// reshape to the same shape, and the second of two transposes that cancel out.
+// reshape to the same shape, a cast to the same type, and the second of two transposes that cancel out.
 std::unique_ptr<Pass> make_noop_removal();
 
 // Drops nodes whose results are never used.
