@@ -1,6 +1,7 @@
 #include "matmul.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <stdexcept>
 
 namespace mrt::cpu {
@@ -95,8 +96,13 @@ void multiply_packed(int64_t rows, int64_t cols, int64_t k, const float* packed_
   }
 }
 
+// Fewer multiplications than this finish sooner on one thread than it takes to wake
+// another one.
+constexpr int64_t kMinWork = 100000;
+
 void matmul_packed(int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b,
-                   float* c, int64_t ldc, float* scratch, MicroKernel kernel) {
+                   float* c, int64_t ldc, float* scratch, MicroKernel kernel,
+                   ThreadPool& pool) {
   for (int64_t i = 0; i < m; ++i) std::fill(c + i * ldc, c + i * ldc + n, 0.0f);
 
   float* packed_b = scratch;
@@ -106,13 +112,33 @@ void matmul_packed(int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b
     const int64_t cols = std::min(kCols, n - j);
     for (int64_t p = 0; p < k; p += kDepth) {
       const int64_t depth = std::min(kDepth, k - p);
-      pack_b(depth, cols, {&b.at(p, j), b.row_step, b.col_step}, packed_b);
-      for (int64_t i = 0; i < m; i += kRows) {
-        const int64_t rows = std::min(kRows, m - i);
-        pack_a(rows, depth, {&a.at(i, p), a.row_step, a.col_step}, packed_a);
-        multiply_packed(rows, cols, depth, packed_a, packed_b, c + i * ldc + j, ldc,
-                        kernel);
-      }
+
+      // Each strip of B goes to a place of its own, so threads can pack them.
+      const auto pack_strips = [&](int64_t begin, int64_t end) {
+        const int64_t first = begin * kMicroCols;
+        const int64_t last = std::min(cols, end * kMicroCols);
+        pack_b(depth, last - first, {&b.at(p, j + first), b.row_step, b.col_step},
+               packed_b + first * depth);
+      };
+      // std::ref, because a std::function would copy this lambda to the heap.
+      pool.parallel_for(round_up(cols, kMicroCols) / kMicroCols,
+                        1 + kMinWork / (kMicroCols * depth), std::ref(pack_strips));
+
+      // Threads share out the strips of A. Each one packs its strips and computes the
+      // rows of C that belong to them, so no two threads write to the same place.
+      const auto multiply_strips = [&](int64_t begin, int64_t end) {
+        const int64_t last = std::min(m, end * kMicroRows);
+        for (int64_t i = begin * kMicroRows; i < last; i += kRows) {
+          const int64_t rows = std::min(kRows, last - i);
+          float* strips = packed_a + i * depth;
+          pack_a(rows, depth, {&a.at(i, p), a.row_step, a.col_step}, strips);
+          multiply_packed(rows, cols, depth, strips, packed_b, c + i * ldc + j, ldc,
+                          kernel);
+        }
+      };
+      pool.parallel_for(round_up(m, kMicroRows) / kMicroRows,
+                        1 + kMinWork / (kMicroRows * cols * depth),
+                        std::ref(multiply_strips));
     }
   }
 }
@@ -140,25 +166,24 @@ void micro_kernel_scalar(int64_t k, const float* a, const float* b, float* c,
 }
 
 void matmul(int version, int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b,
-            float* c, int64_t ldc, float* scratch) {
+            float* c, int64_t ldc, float* scratch, ThreadPool& pool) {
   switch (version) {
     case 1:
       return matmul_v1(m, n, k, a, b, c, ldc);
     case 2:
       return matmul_v2(m, n, k, a, b, c, ldc);
     case 3:
-      return matmul_packed(m, n, k, a, b, c, ldc, scratch, micro_kernel_scalar);
+      return matmul_packed(m, n, k, a, b, c, ldc, scratch, micro_kernel_scalar, pool);
     case 4:
-      return matmul_packed(m, n, k, a, b, c, ldc, scratch, micro_kernel_avx2);
+      return matmul_packed(m, n, k, a, b, c, ldc, scratch, micro_kernel_avx2, pool);
   }
   throw std::invalid_argument("no such matmul version");
 }
 
 std::size_t matmul_scratch_floats(int version, int64_t m, int64_t n, int64_t k) {
   if (version < 3) return 0;
-  // One block of B and one block of A.
-  return (round_up(std::min(n, kCols), kMicroCols) +
-          round_up(std::min(m, kRows), kMicroRows)) *
+  // One block of B, and every row of A at the depth of that block.
+  return (round_up(std::min(n, kCols), kMicroCols) + round_up(m, kMicroRows)) *
          std::min(k, kDepth);
 }
 

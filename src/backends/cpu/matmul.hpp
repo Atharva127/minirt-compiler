@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "mrt/thread_pool.hpp"
+
 namespace mrt::cpu {
 
 // A matrix to read from. The steps say how far apart neighbours are in memory, so a
@@ -41,9 +43,11 @@ bool has_avx2();
 //   2  loop order changed, so that memory is read in sequence
 //   3  cache blocking and packing, around a 6 x 16 micro-kernel in plain C++
 //   4  the same with an AVX2 micro-kernel, which needs has_avx2()
+// Versions 3 and 4 share the work between the threads of `pool`. Version 5 in the spec
+// is version 4 with more than one thread.
 // `scratch` must have room for matmul_scratch_floats(...) floats.
 void matmul(int version, int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b,
-            float* c, int64_t ldc, float* scratch);
+            float* c, int64_t ldc, float* scratch, ThreadPool& pool);
 
 std::size_t matmul_scratch_floats(int version, int64_t m, int64_t n, int64_t k);
 

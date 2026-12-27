@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <random>
+#include <string>
 #include <vector>
 
 namespace mrt::cpu {
@@ -14,12 +15,23 @@ namespace {
 
 using Floats = std::vector<float>;
 
-class Matmul : public testing::TestWithParam<int> {  // the parameter is the version
+struct Setup {
+  int version, threads;
+};
+
+class Matmul : public testing::TestWithParam<Setup> {
   void SetUp() override {
-    if (GetParam() == 4 && !has_avx2()) GTEST_SKIP() << "this CPU has no AVX2";
+    if (GetParam().version == 4 && !has_avx2()) GTEST_SKIP() << "this CPU has no AVX2";
   }
 };
-INSTANTIATE_TEST_SUITE_P(Versions, Matmul, testing::Values(1, 2, 3, 4));
+// Shows up in the test's name, such as v4_threads3.
+std::string setup_name(const testing::TestParamInfo<Setup>& info) {
+  return "v" + std::to_string(info.param.version) + "_threads" +
+         std::to_string(info.param.threads);
+}
+INSTANTIATE_TEST_SUITE_P(Versions, Matmul, testing::Values(Setup{1, 1}, Setup{2, 1}, Setup{3, 1},
+                                         Setup{4, 1}, Setup{3, 3}, Setup{4, 3}),
+                         setup_name);
 
 Floats random_floats(std::size_t count) {
   static std::mt19937 random(1);
@@ -30,24 +42,25 @@ Floats random_floats(std::size_t count) {
 }
 
 // Multiplies with a C that has 3 unused floats after each row, set to 7.
-Floats multiply(int version, int64_t m, int64_t n, int64_t k, ConstMatrix a,
+Floats multiply(Setup setup, int64_t m, int64_t n, int64_t k, ConstMatrix a,
                 ConstMatrix b) {
   Floats c(m * (n + 3), 7.0f);
   // Exactly as large as promised, so the address sanitizer sees any overrun.
-  Floats scratch(matmul_scratch_floats(version, m, n, k));
-  matmul(version, m, n, k, a, b, c.data(), n + 3, scratch.data());
+  Floats scratch(matmul_scratch_floats(setup.version, m, n, k));
+  ThreadPool pool(setup.threads);
+  matmul(setup.version, m, n, k, a, b, c.data(), n + 3, scratch.data(), pool);
   return c;
 }
 
-void check_size(int version, int64_t m, int64_t n, int64_t k) {
+void check_size(Setup setup, int64_t m, int64_t n, int64_t k) {
   const Floats a = random_floats(m * k), b = random_floats(k * n);
   for (const bool transposed : {false, true}) {
     const ConstMatrix am = transposed ? ConstMatrix{a.data(), 1, m}
                                       : ConstMatrix{a.data(), k, 1};
     const ConstMatrix bm = transposed ? ConstMatrix{b.data(), 1, k}
                                       : ConstMatrix{b.data(), n, 1};
-    const Floats want = multiply(1, m, n, k, am, bm);
-    const Floats got = multiply(version, m, n, k, am, bm);
+    const Floats want = multiply({1, 1}, m, n, k, am, bm);
+    const Floats got = multiply(setup, m, n, k, am, bm);
     float largest = 0;
     for (std::size_t i = 0; i < got.size(); ++i) {
       largest = std::max(largest, std::abs(got[i] - want[i]));
