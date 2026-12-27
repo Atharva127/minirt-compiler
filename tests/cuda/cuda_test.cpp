@@ -60,6 +60,16 @@ class Cuda : public testing::Test {
     EXPECT_LE(difference, 1e-5f * largest);
   }
 
+  // The same for a graph whose output is not float, and whose inputs are all constants.
+  void expect_same_bytes(Graph g) {
+    infer_shapes(g);
+    const std::size_t size = value_bytes(g.value(g.outputs()[0]));
+    std::vector<std::byte> want(size), got(size);
+    Executable(g, make_cpu_backend()).run({}, {want.data()});
+    Executable(std::move(g), make_cuda_backend()).run({}, {got.data()});
+    EXPECT_EQ(got, want);
+  }
+
   std::mt19937 random_{1};
 };
 
@@ -210,6 +220,38 @@ TEST_F(Cuda, ResNet18MatchesTheCpuAndOnnxRuntime) {
     for (const Comparison& r : results) EXPECT_LE(r.error, 1e-4) << r.tensor;
     expect_same(std::move(g));
   }
+}
+
+
+TEST_F(Cuda, FloatMath) {
+  for (const OpType op : {OpType::kSub, OpType::kMul, OpType::kDiv}) {
+    for (const Shape& b : {Shape{{2, 30, 40}}, Shape{{40}}, Shape{{30, 1}}, Shape{}}) {
+      Graph g;
+      Floats data = random_floats(b);
+      for (float& x : data) x += x < 0 ? -1.0f : 1.0f;  // nothing close to 0 to divide by
+      const ValueId x = input(g, "a", {{2, 30, 40}});
+      g.add_output(node(g, op, "y", {x, weight(g, "b", b, data)}));
+      expect_same(std::move(g));
+    }
+  }
+  Graph g;
+  g.add_output(node(g, OpType::kErf, "y", {input(g, "x", {{1000}})}));
+  expect_same(std::move(g));
+}
+
+// The operators that MiniLM uses to turn its mask into numbers to add.
+TEST_F(Cuda, CastAndExpandAndWhere) {
+  Graph g;
+  const ValueId tokens = test::int_list(g, "tokens", {1, 7, 0, -1, 0});
+  const ValueId mask = node(g, OpType::kCast, "mask", {tokens}, {{"to", int64_t{9}}});
+  const ValueId column =
+      node(g, OpType::kUnsqueeze, "column", {mask, test::int_list(g, "axis", {1})});
+  const ValueId both = node(g, OpType::kAnd, "both", {mask, column});
+  const ValueId wide =
+      node(g, OpType::kExpand, "wide", {both, test::int_list(g, "shape", {3, 5, 5})});
+  g.add_output(node(g, OpType::kWhere, "y",
+                    {wide, weight(g, "zero", {}, {0}), weight(g, "low", {}, {-9})}));
+  expect_same_bytes(std::move(g));
 }
 
 }  // namespace

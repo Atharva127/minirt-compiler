@@ -35,11 +35,28 @@ class CudaBackend : public Backend {
       case OpType::kFlatten:
       case OpType::kIdentity:
       case OpType::kReshape:
+      case OpType::kUnsqueeze:
         return cuda::make_copy(g, n, context_);
       case OpType::kRelu:
         return cuda::make_relu(g, n, context_);
       case OpType::kAdd:
-        return cuda::make_add(g, n, context_);
+      case OpType::kSub:
+      case OpType::kMul:
+      case OpType::kDiv:
+      case OpType::kErf:
+      case OpType::kAnd:
+      case OpType::kWhere:
+      case OpType::kExpand:
+      case OpType::kCast:
+        return cuda::make_elementwise(g, n, context_);
+      // Models use these to compute shapes, and constant folding removes them.
+      case OpType::kEqual:
+      case OpType::kGreaterOrEqual:
+      case OpType::kGatherElements:
+      case OpType::kConcat:
+      case OpType::kShape:
+        throw std::runtime_error("no CUDA kernel for " + to_string(n.op) + " (node '" +
+                                 n.name + "'). Turn on the constant-folding pass.");
       case OpType::kTranspose:
         return cuda::make_transpose(g, n, context_);
       case OpType::kBatchNormalization:

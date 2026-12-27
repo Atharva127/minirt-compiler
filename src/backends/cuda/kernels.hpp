@@ -11,7 +11,9 @@ namespace mrt::cuda {
 
 std::unique_ptr<Kernel> make_copy(const Graph& g, const Node& n, Context& context);
 std::unique_ptr<Kernel> make_relu(const Graph& g, const Node& n, Context& context);
-std::unique_ptr<Kernel> make_add(const Graph& g, const Node& n, Context& context);
+// Add, Sub, Mul, Div, Erf, And, Where, Expand and Cast.
+std::unique_ptr<Kernel> make_elementwise(const Graph& g, const Node& n,
+                                         Context& context);
 std::unique_ptr<Kernel> make_transpose(const Graph& g, const Node& n, Context& context);
 std::unique_ptr<Kernel> make_batch_norm(const Graph& g, const Node& n, Context& context);
 std::unique_ptr<Kernel> make_max_pool(const Graph& g, const Node& n, Context& context);

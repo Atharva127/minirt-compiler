@@ -174,7 +174,7 @@ if(MRT_ENABLE_CUDA)
   target_sources(mrt PRIVATE
     src/backends/cuda/copy.cpp
     src/backends/cuda/relu.cu
-    src/backends/cuda/add.cu
+    src/backends/cuda/elementwise.cu
     src/backends/cuda/transpose.cu
     src/backends/cuda/batch_norm.cu
     src/backends/cuda/max_pool.cu
