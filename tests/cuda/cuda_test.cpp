@@ -163,5 +163,27 @@ TEST_F(Cuda, Gemm) {
   }
 }
 
+
+TEST_F(Cuda, Conv) {
+  for (int round = 0; round < 40; ++round) {
+    const Shape x_shape = {{pick(1, 2), pick(1, 20), pick(9, 30), pick(9, 30)}};
+    const Shape w_shape = {{pick(1, 14), x_shape.dims[1], pick(1, 5), pick(1, 5)}};
+    std::unordered_map<std::string, Attr> attrs = {
+        {"strides", Ints{pick(1, 3), pick(1, 3)}},
+        {"dilations", Ints{pick(1, 2), pick(1, 2)}},
+        {"pads", Ints{pick(0, 3), pick(0, 3), pick(0, 3), pick(0, 3)}}};
+    if (pick(0, 1) == 1) attrs[kFusedRelu] = int64_t{1};
+    Graph g;
+    std::vector<ValueId> inputs = {input(g, "x", x_shape),
+                                   weight(g, "w", w_shape, random_floats(w_shape))};
+    if (pick(0, 1) == 1) {
+      const Shape bias = {{w_shape.dims[0]}};
+      inputs.push_back(weight(g, "b", bias, random_floats(bias)));
+    }
+    g.add_output(node(g, OpType::kConv, "y", inputs, attrs));
+    expect_same(std::move(g));
+  }
+}
+
 }  // namespace
 }  // namespace mrt
