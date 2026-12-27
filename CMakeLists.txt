@@ -123,6 +123,7 @@ add_library(mrt STATIC
   src/ir/shape.cpp
   src/ir/shape_inference.cpp
   src/loader/onnx_loader.cpp
+  src/passes/pass_manager.cpp
   src/runtime/executable.cpp
   src/runtime/reference.cpp)
 # PUBLIC: code that links to mrt can also write #include "mrt/graph.hpp".
@@ -163,6 +164,7 @@ add_executable(mrt_tests
   tests/cpu/kernels_test.cpp
   tests/cpu/loader_test.cpp
   tests/cpu/onnx_proto_test.cpp
+  tests/cpu/passes_test.cpp
   tests/cpu/resnet18_test.cpp
   tests/cpu/shape_inference_test.cpp)
 # The same warnings as the library.
