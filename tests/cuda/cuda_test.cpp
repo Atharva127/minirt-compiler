@@ -264,5 +264,17 @@ TEST_F(Cuda, MatMul) {
   }
 }
 
+
+TEST_F(Cuda, Softmax) {
+  for (const int64_t size : {1, 100, 128, 300}) {
+    Graph g;
+    const ValueId x = input(g, "x", {{3, 7, size}});
+    // Large numbers, which overflow exp() if the kernel is careless.
+    const ValueId big = node(g, OpType::kMul, "big", {x, weight(g, "f", {}, {500})});
+    g.add_output(node(g, OpType::kSoftmax, "y", {big}));
+    expect_same(std::move(g));
+  }
+}
+
 }  // namespace
 }  // namespace mrt
