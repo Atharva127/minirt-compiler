@@ -1,0 +1,80 @@
+#include "mrt/executable.hpp"
+
+#include <stdexcept>
+#include <utility>
+
+namespace mrt {
+
+std::size_t value_bytes(const Value& v) {
+  return static_cast<std::size_t>(num_elements(v.shape)) * dtype_size(v.dtype);
+}
+
+Executable::Buffer Executable::allocate(std::size_t bytes) {
+  return Buffer(backend_->allocate(bytes), FreeOnBackend{backend_.get()});
+}
+
+Executable::Executable(Graph g, std::unique_ptr<Backend> backend)
+    : graph_(std::move(g)), backend_(std::move(backend)), data_(graph_.num_values()) {
+  graph_.verify();
+
+  // One buffer per tensor that something reads or writes.
+  for (std::size_t i = 0; i < graph_.num_values(); ++i) {
+    const auto id = static_cast<ValueId>(i);
+    const Value& v = graph_.value(id);
+    if (v.producer == -1 && v.users.empty() && !graph_.is_input(id) &&
+        !graph_.is_output(id)) {
+      continue;
+    }
+    buffers_.push_back(allocate(value_bytes(v)));
+    data_[i] = buffers_.back().get();
+    if (!v.constant.empty()) {
+      backend_->upload(data_[i], v.constant.data(), v.constant.size());
+    }
+  }
+
+  const auto refs = [this](const std::vector<ValueId>& ids) {
+    std::vector<TensorRef> result;
+    for (const ValueId id : ids) {
+      const Value& v = graph_.value(id);
+      result.push_back({data_[id], v.dtype, &v.shape});
+    }
+    return result;
+  };
+  for (const NodeId id : graph_.topological_order()) {
+    const Node& n = graph_.node(id);
+    steps_.push_back(
+        {id, backend_->make_kernel(graph_, id), refs(n.inputs), refs(n.outputs)});
+  }
+  backend_->synchronize();
+}
+
+void Executable::run(const std::vector<const void*>& inputs,
+                     const std::vector<void*>& outputs, const StepCallback& after_step) {
+  if (inputs.size() != graph_.inputs().size() ||
+      outputs.size() != graph_.outputs().size()) {
+    throw std::invalid_argument("run() needs one pointer per graph input and output");
+  }
+  for (std::size_t i = 0; i < inputs.size(); ++i) {
+    const ValueId id = graph_.inputs()[i];
+    backend_->upload(data_[id], inputs[i], value_bytes(graph_.value(id)));
+  }
+  for (Step& step : steps_) {
+    step.kernel->run(step.in, step.out);
+    if (after_step) after_step(step.node);
+  }
+  for (std::size_t i = 0; i < outputs.size(); ++i) {
+    const ValueId id = graph_.outputs()[i];
+    backend_->download(outputs[i], data_[id], value_bytes(graph_.value(id)));
+  }
+  backend_->synchronize();
+}
+
+std::vector<std::byte> Executable::read(ValueId id) const {
+  std::vector<std::byte> bytes(value_bytes(graph_.value(id)));
+  if (data_[id] == nullptr) throw std::invalid_argument("this value has no memory");
+  backend_->download(bytes.data(), data_[id], bytes.size());
+  backend_->synchronize();
+  return bytes;
+}
+
+}  // namespace mrt

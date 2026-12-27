@@ -109,11 +109,14 @@ target_link_libraries(onnx_proto PUBLIC protobuf::libprotobuf)
 # The compiler and runtime as a static library, shared by the command line tool
 # and the tests.
 add_library(mrt STATIC
+  src/backends/cpu/cpu_backend.cpp
+  src/backends/cpu/relu.cpp
   src/ir/dot.cpp
   src/ir/graph.cpp
   src/ir/shape.cpp
   src/ir/shape_inference.cpp
-  src/loader/onnx_loader.cpp)
+  src/loader/onnx_loader.cpp
+  src/runtime/executable.cpp)
 # PUBLIC: code that links to mrt can also write #include "mrt/graph.hpp".
 target_include_directories(mrt PUBLIC include)
 # Turn on warnings. PRIVATE keeps them to our own code.
@@ -147,6 +150,7 @@ enable_testing()
 # Build one program that holds all the CPU tests.
 add_executable(mrt_tests
   tests/cpu/graph_test.cpp
+  tests/cpu/kernels_test.cpp
   tests/cpu/loader_test.cpp
   tests/cpu/onnx_proto_test.cpp
   tests/cpu/resnet18_test.cpp

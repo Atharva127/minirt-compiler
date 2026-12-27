@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "mrt/executable.hpp"
 #include "mrt/graph.hpp"
 #include "onnx.proto3.pb.h"
 
@@ -47,6 +48,23 @@ inline ValueId node(Graph& g, OpType op, const std::string& name,
   const ValueId out = g.add_value(std::move(v));
   g.add_node({op, name, std::move(inputs), {out}, std::move(attrs)});
   return out;
+}
+
+// Runs a graph of float tensors that has one output, and returns that output.
+inline std::vector<float> run(Executable& exe,
+                              const std::vector<std::vector<float>>& inputs) {
+  std::vector<const void*> in;
+  for (const std::vector<float>& data : inputs) in.push_back(data.data());
+  const Value& output = exe.graph().value(exe.graph().outputs().at(0));
+  std::vector<float> out(num_elements(output.shape));
+  exe.run(in, {out.data()});
+  return out;
+}
+
+inline std::vector<float> run(Graph g, const std::vector<std::vector<float>>& inputs) {
+  infer_shapes(g);
+  Executable exe(std::move(g), make_cpu_backend());
+  return run(exe, inputs);
 }
 
 // Runs `code` and checks that it throws an exception that mentions `text`.

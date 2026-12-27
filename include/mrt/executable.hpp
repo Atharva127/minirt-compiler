@@ -1,0 +1,64 @@
+// A graph that is ready to run on one backend.
+#pragma once
+
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <vector>
+
+#include "mrt/backend.hpp"
+#include "mrt/graph.hpp"
+
+namespace mrt {
+
+class Executable {
+ public:
+  // Creates one kernel per node, allocates every tensor and uploads the weights.
+  // The graph must already have shapes.
+  Executable(Graph g, std::unique_ptr<Backend> backend);
+  Executable(const Executable&) = delete;
+  Executable& operator=(const Executable&) = delete;
+
+  // Called after each node has run, with the node's id.
+  using StepCallback = std::function<void(NodeId)>;
+
+  // Copies the inputs in, runs every node in order and copies the outputs out. There
+  // must be one pointer per graph input and output, in the graph's order, each to a
+  // buffer of that tensor's size. Allocates nothing.
+  void run(const std::vector<const void*>& inputs, const std::vector<void*>& outputs,
+           const StepCallback& after_step = {});
+
+  // Copies out the current contents of any tensor.
+  std::vector<std::byte> read(ValueId id) const;
+
+  const Graph& graph() const { return graph_; }
+
+ private:
+  // Tells unique_ptr to give memory back to the backend instead of using delete.
+  struct FreeOnBackend {
+    Backend* backend;
+    void operator()(void* p) const noexcept { backend->free(p); }
+  };
+  using Buffer = std::unique_ptr<void, FreeOnBackend>;
+
+  struct Step {
+    NodeId node;
+    std::unique_ptr<Kernel> kernel;
+    std::vector<TensorRef> in, out;
+  };
+
+  Buffer allocate(std::size_t bytes);
+
+  Graph graph_;
+  // Members are destroyed in reverse order, so the backend outlives the kernels and
+  // buffers that use it.
+  std::unique_ptr<Backend> backend_;
+  std::vector<Buffer> buffers_;
+  std::vector<void*> data_;  // where each value lives, by ValueId; null if unused
+  std::vector<Step> steps_;
+};
+
+// Bytes in a value's tensor.
+std::size_t value_bytes(const Value& v);
+
+}  // namespace mrt

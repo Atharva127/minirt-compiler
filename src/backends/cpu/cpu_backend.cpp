@@ -1,0 +1,48 @@
+#include <cstdlib>
+#include <cstring>
+#include <new>
+#include <stdexcept>
+
+#include "kernels.hpp"
+#include "mrt/backend.hpp"
+
+namespace mrt {
+namespace {
+
+constexpr std::size_t kAlignment = 64;  // one cache line, enough for any AVX2 load
+
+class CpuBackend : public Backend {
+ public:
+  void* allocate(std::size_t bytes) override {
+    // aligned_alloc wants a size that is a multiple of the alignment.
+    void* p = std::aligned_alloc(kAlignment,
+                                 (bytes + kAlignment - 1) / kAlignment * kAlignment);
+    if (p == nullptr) throw std::bad_alloc();
+    return p;
+  }
+  void free(void* p) noexcept override { std::free(p); }
+  void upload(void* dst, const void* src, std::size_t bytes) override {
+    std::memcpy(dst, src, bytes);
+  }
+  void download(void* dst, const void* src, std::size_t bytes) override {
+    std::memcpy(dst, src, bytes);
+  }
+  void synchronize() override {}  // CPU kernels are done when run() returns
+
+  std::unique_ptr<Kernel> make_kernel(const Graph& g, NodeId id) override {
+    const Node& n = g.node(id);
+    switch (n.op) {
+      case OpType::kRelu:
+        return cpu::make_relu(g, n);
+      default:
+        break;
+    }
+    throw std::logic_error("no CPU kernel for " + to_string(n.op));
+  }
+};
+
+}  // namespace
+
+std::unique_ptr<Backend> make_cpu_backend() { return std::make_unique<CpuBackend>(); }
+
+}  // namespace mrt
