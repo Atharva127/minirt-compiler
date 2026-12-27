@@ -75,6 +75,9 @@ add_link_options(${sanitizer_flags})
 # onnx.proto3 describes the ONNX file format. protoc (the protobuf compiler)
 # turns that description into C++ classes such as onnx::ModelProto.
 
+# The system's thread library, which std::thread needs.
+find_package(Threads REQUIRED)
+
 # Find the protobuf library and protoc, from the libprotobuf-dev and
 # protobuf-compiler packages. REQUIRED stops with an error if they are missing.
 find_package(Protobuf REQUIRED)
@@ -136,13 +139,14 @@ add_library(mrt STATIC
   src/planner/liveness.cpp
   src/planner/plan_memory.cpp
   src/runtime/executable.cpp
-  src/runtime/reference.cpp)
+  src/runtime/reference.cpp
+  src/runtime/thread_pool.cpp)
 # PUBLIC: code that links to mrt can also write #include "mrt/graph.hpp".
 target_include_directories(mrt PUBLIC include)
 # Turn on warnings. PRIVATE keeps them to our own code.
 target_compile_options(mrt PRIVATE -Wall -Wextra)
 # PRIVATE: only the loader sees the ONNX classes. The headers never mention them.
-target_link_libraries(mrt PRIVATE onnx_proto)
+target_link_libraries(mrt PRIVATE onnx_proto Threads::Threads)
 
 # The command line tool. The target cannot be called mrt, because the library is,
 # so OUTPUT_NAME sets the name of the program: build/mrt.
@@ -179,7 +183,8 @@ add_executable(mrt_tests
   tests/cpu/onnx_proto_test.cpp
   tests/cpu/passes_test.cpp
   tests/cpu/resnet18_test.cpp
-  tests/cpu/shape_inference_test.cpp)
+  tests/cpu/shape_inference_test.cpp
+  tests/cpu/thread_pool_test.cpp)
 # The same warnings as the library.
 target_compile_options(mrt_tests PRIVATE -Wall -Wextra)
 # Tell the tests where the exported models are. This defines a macro, as if every
