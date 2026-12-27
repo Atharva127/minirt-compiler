@@ -73,6 +73,8 @@ class CudaBackend : public Backend {
         return cuda::make_mat_mul(g, n, context_);
       case OpType::kSoftmax:
         return cuda::make_softmax(g, n, context_);
+      case OpType::kLayerNormalization:
+        return cuda::make_layer_norm(g, n, context_);
     }
     throw std::logic_error("no CUDA kernel for " + to_string(n.op));
   }

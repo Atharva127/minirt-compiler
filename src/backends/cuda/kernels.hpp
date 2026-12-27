@@ -22,6 +22,7 @@ std::unique_ptr<Kernel> make_gemm(const Graph& g, const Node& n, Context& contex
 std::unique_ptr<Kernel> make_conv(const Graph& g, const Node& n, Context& context);
 std::unique_ptr<Kernel> make_mat_mul(const Graph& g, const Node& n, Context& context);
 std::unique_ptr<Kernel> make_softmax(const Graph& g, const Node& n, Context& context);
+std::unique_ptr<Kernel> make_layer_norm(const Graph& g, const Node& n, Context& context);
 
 // The elements of a float tensor, in GPU memory.
 inline float* floats(const TensorRef& t) { return static_cast<float*>(t.data); }

@@ -276,5 +276,19 @@ TEST_F(Cuda, Softmax) {
   }
 }
 
+
+TEST_F(Cuda, LayerNormalization) {
+  for (const int64_t size : {2, 128, 384}) {
+    for (const bool bias : {false, true}) {
+      Graph g;
+      std::vector<ValueId> inputs = {input(g, "x", {{3, 7, size}}),
+                                     weight(g, "s", {{size}}, random_floats({{size}}))};
+      if (bias) inputs.push_back(weight(g, "b", {{size}}, random_floats({{size}})));
+      g.add_output(node(g, OpType::kLayerNormalization, "y", inputs));
+      expect_same(std::move(g));
+    }
+  }
+}
+
 }  // namespace
 }  // namespace mrt
