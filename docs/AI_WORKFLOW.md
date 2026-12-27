@@ -14,3 +14,4 @@ AVX2 micro-kernel, were generated in the end, at Atharva's request.
 | M5 | | `ThreadPool`, matrix multiply versions 1 to 4 with threads, the AVX2 micro-kernel, im2col convolution, `mrt bench` | Every version against version 1 on random sizes, ResNet-18 against ONNX Runtime with every version, address and thread sanitizers |
 | M6 | | `CudaBackend`, the CUDA kernels | Every kernel against the CPU on random inputs, every tensor of ResNet-18 against ONNX Runtime |
 | M7 | | MiniLM's operators, `ElementwiseFusion`, the CUDA code generator | Every tensor of MiniLM and the vectors of 20 sentences against ONNX Runtime, on both devices |
+| M8 | | `tools/benchmark.py`, the README | The README commands in a fresh clone |
