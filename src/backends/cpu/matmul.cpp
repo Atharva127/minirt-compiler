@@ -33,19 +33,127 @@ void matmul_v2(int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b, fl
   }
 }
 
+// Block sizes. Each packed block should stay in one level of the cache while it is
+// being reused. In bytes, with 4 per float:
+//   one strip of B:  kDepth * 16 floats       =  16 KiB, in the L1 cache
+//   the block of A:  kRows * kDepth floats    = 240 KiB, in the L2 cache
+//   the block of B:  kDepth * kCols floats    =   3 MiB, in the L3 cache
+constexpr int64_t kDepth = 256;
+constexpr int64_t kRows = 240;   // a multiple of kMicroRows
+constexpr int64_t kCols = 3072;  // a multiple of kMicroCols
+
+int64_t round_up(int64_t x, int64_t multiple) {
+  return (x + multiple - 1) / multiple * multiple;
+}
+
+// Copies a rows x k part of A into strips of 6 rows. Inside a strip, the 6 floats that
+// the micro-kernel needs together are next to each other. Missing rows become zeros.
+void pack_a(int64_t rows, int64_t k, ConstMatrix a, float* out) {
+  for (int64_t i = 0; i < rows; i += kMicroRows) {
+    const int64_t used = std::min(kMicroRows, rows - i);
+    for (int64_t p = 0; p < k; ++p) {
+      for (int64_t r = 0; r < used; ++r) *out++ = a.at(i + r, p);
+      for (int64_t r = used; r < kMicroRows; ++r) *out++ = 0.0f;
+    }
+  }
+}
+
+// The same for a k x cols part of B, in strips of 16 columns.
+void pack_b(int64_t k, int64_t cols, ConstMatrix b, float* out) {
+  for (int64_t j = 0; j < cols; j += kMicroCols) {
+    const int64_t used = std::min(kMicroCols, cols - j);
+    for (int64_t p = 0; p < k; ++p) {
+      for (int64_t r = 0; r < used; ++r) *out++ = b.at(p, j + r);
+      for (int64_t r = used; r < kMicroCols; ++r) *out++ = 0.0f;
+    }
+  }
+}
+
+// Adds packed A times packed B to a rows x cols part of C.
+void multiply_packed(int64_t rows, int64_t cols, int64_t k, const float* packed_a,
+                     const float* packed_b, float* c, int64_t ldc, MicroKernel kernel) {
+  for (int64_t j = 0; j < cols; j += kMicroCols) {
+    for (int64_t i = 0; i < rows; i += kMicroRows) {
+      const float* a = packed_a + i * k;
+      const float* b = packed_b + j * k;
+      const int64_t used_rows = std::min(kMicroRows, rows - i);
+      const int64_t used_cols = std::min(kMicroCols, cols - j);
+      if (used_rows == kMicroRows && used_cols == kMicroCols) {
+        kernel(k, a, b, c + i * ldc + j, ldc);
+        continue;
+      }
+      // At the edge of C a whole 6 x 16 block does not fit. Compute it elsewhere and
+      // add only the part that exists.
+      float block[kMicroRows * kMicroCols] = {};
+      kernel(k, a, b, block, kMicroCols);
+      for (int64_t r = 0; r < used_rows; ++r) {
+        for (int64_t s = 0; s < used_cols; ++s) {
+          c[(i + r) * ldc + j + s] += block[r * kMicroCols + s];
+        }
+      }
+    }
+  }
+}
+
+void matmul_packed(int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b,
+                   float* c, int64_t ldc, float* scratch, MicroKernel kernel) {
+  for (int64_t i = 0; i < m; ++i) std::fill(c + i * ldc, c + i * ldc + n, 0.0f);
+
+  float* packed_b = scratch;
+  float* packed_a =
+      scratch + round_up(std::min(n, kCols), kMicroCols) * std::min(k, kDepth);
+  for (int64_t j = 0; j < n; j += kCols) {
+    const int64_t cols = std::min(kCols, n - j);
+    for (int64_t p = 0; p < k; p += kDepth) {
+      const int64_t depth = std::min(kDepth, k - p);
+      pack_b(depth, cols, {&b.at(p, j), b.row_step, b.col_step}, packed_b);
+      for (int64_t i = 0; i < m; i += kRows) {
+        const int64_t rows = std::min(kRows, m - i);
+        pack_a(rows, depth, {&a.at(i, p), a.row_step, a.col_step}, packed_a);
+        multiply_packed(rows, cols, depth, packed_a, packed_b, c + i * ldc + j, ldc,
+                        kernel);
+      }
+    }
+  }
+}
+
 }  // namespace
 
+void micro_kernel_scalar(int64_t k, const float* a, const float* b, float* c,
+                         int64_t ldc) {
+  // Add up in local memory first. C is then read and written once, not k times.
+  float sum[kMicroRows][kMicroCols] = {};
+  for (int64_t p = 0; p < k; ++p) {
+    for (int64_t i = 0; i < kMicroRows; ++i) {
+      for (int64_t j = 0; j < kMicroCols; ++j) sum[i][j] += a[i] * b[j];
+    }
+    a += kMicroRows;
+    b += kMicroCols;
+  }
+  for (int64_t i = 0; i < kMicroRows; ++i) {
+    for (int64_t j = 0; j < kMicroCols; ++j) c[i * ldc + j] += sum[i][j];
+  }
+}
+
 void matmul(int version, int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b,
-            float* c, int64_t ldc, float*) {
+            float* c, int64_t ldc, float* scratch) {
   switch (version) {
     case 1:
       return matmul_v1(m, n, k, a, b, c, ldc);
     case 2:
       return matmul_v2(m, n, k, a, b, c, ldc);
+    case 3:
+      return matmul_packed(m, n, k, a, b, c, ldc, scratch, micro_kernel_scalar);
   }
   throw std::invalid_argument("no such matmul version");
 }
 
-std::size_t matmul_scratch_floats(int, int64_t, int64_t, int64_t) { return 0; }
+std::size_t matmul_scratch_floats(int version, int64_t m, int64_t n, int64_t k) {
+  if (version < 3) return 0;
+  // One block of B and one block of A.
+  return (round_up(std::min(n, kCols), kMicroCols) +
+          round_up(std::min(m, kRows), kMicroRows)) *
+         std::min(k, kDepth);
+}
 
 }  // namespace mrt::cpu

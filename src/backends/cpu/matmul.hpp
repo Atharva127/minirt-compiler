@@ -18,10 +18,24 @@ struct ConstMatrix {
   }
 };
 
+// The micro-kernel works on this many rows and columns of C at once.
+constexpr int64_t kMicroRows = 6;
+constexpr int64_t kMicroCols = 16;
+
+// Adds the product of two packed strips to a 6 x 16 block of C, whose rows are `ldc`
+// floats apart. `a` holds k groups of 6 floats, one per row. `b` holds k groups of 16
+// floats, one per column.
+using MicroKernel = void (*)(int64_t k, const float* a, const float* b, float* c,
+                             int64_t ldc);
+
+void micro_kernel_scalar(int64_t k, const float* a, const float* b, float* c,
+                         int64_t ldc);
+
 // C = A * B, where A is m x k, B is k x n and C is m x n. The rows of C are `ldc`
 // floats apart, and floats between them are left alone. Versions:
 //   1  three simple loops
 //   2  loop order changed, so that memory is read in sequence
+//   3  cache blocking and packing, around a 6 x 16 micro-kernel in plain C++
 // `scratch` must have room for matmul_scratch_floats(...) floats.
 void matmul(int version, int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b,
             float* c, int64_t ldc, float* scratch);

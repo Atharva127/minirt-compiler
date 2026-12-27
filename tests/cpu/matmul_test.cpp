@@ -15,7 +15,7 @@ namespace {
 using Floats = std::vector<float>;
 
 class Matmul : public testing::TestWithParam<int> {};  // the parameter is the version
-INSTANTIATE_TEST_SUITE_P(Versions, Matmul, testing::Values(1, 2));
+INSTANTIATE_TEST_SUITE_P(Versions, Matmul, testing::Values(1, 2, 3));
 
 Floats random_floats(std::size_t count) {
   static std::mt19937 random(1);
@@ -64,6 +64,13 @@ TEST_P(Matmul, SmallSizes) {
   for (const int64_t m : {1, 5, 6, 7, 13})
     for (const int64_t n : {1, 15, 16, 17, 33})
       for (const int64_t k : {1, 2, 9}) check_size(GetParam(), m, n, k);
+}
+
+TEST_P(Matmul, SizesThatNeedSeveralBlocks) {
+  check_size(GetParam(), 250, 20, 10);   // rows
+  check_size(GetParam(), 7, 20, 600);    // depth
+  check_size(GetParam(), 7, 3100, 10);   // columns
+  check_size(GetParam(), 245, 35, 260);  // rows and depth
 }
 
 }  // namespace
