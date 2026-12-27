@@ -198,5 +198,40 @@ TEST(DeadCodeRemoval, KeepsAnOutputInTheMiddleOfTheGraph) {
   EXPECT_FALSE(apply(make_dead_code_removal(), g));
 }
 
+
+TEST(CommonSubexpressionRemoval, MergesEqualBranches) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2}});
+  // Two branches that compute the same thing in two steps each.
+  const ValueId a1 = node(g, OpType::kRelu, "a1", {x});
+  const ValueId a2 = node(g, OpType::kAdd, "a2", {a1, x});
+  const ValueId b1 = node(g, OpType::kRelu, "b1", {x});
+  const ValueId b2 = node(g, OpType::kAdd, "b2", {b1, x});
+  g.add_output(node(g, OpType::kAdd, "y", {a2, b2}));
+  infer_shapes(g);
+  EXPECT_TRUE(apply(make_common_subexpression_removal(), g));
+  EXPECT_EQ(g.num_nodes(), 3u);
+  EXPECT_EQ(test::run(g, {{-1, 2}}), (Floats{-2, 8}));
+}
+
+TEST(CommonSubexpressionRemoval, KeepsNodesThatDiffer) {
+  Graph g;
+  const ValueId x = input(g, "x", {{1, 2, 3}}), z = input(g, "z", {{1, 2, 3}});
+  g.add_output(node(g, OpType::kFlatten, "a", {x}, {{"axis", int64_t{1}}}));
+  // The last three differ from the first in attribute, input and operator.
+  node(g, OpType::kFlatten, "b", {x}, {{"axis", int64_t{2}}});
+  node(g, OpType::kFlatten, "c", {z}, {{"axis", int64_t{1}}});
+  node(g, OpType::kIdentity, "d", {x}, {{"axis", int64_t{1}}});
+  EXPECT_FALSE(apply(make_common_subexpression_removal(), g));
+}
+
+TEST(CommonSubexpressionRemoval, KeepsBothGraphOutputs) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2}});
+  g.add_output(node(g, OpType::kRelu, "a", {x}));
+  g.add_output(node(g, OpType::kRelu, "b", {x}));
+  EXPECT_FALSE(apply(make_common_subexpression_removal(), g));
+}
+
 }  // namespace
 }  // namespace mrt

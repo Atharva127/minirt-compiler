@@ -52,4 +52,7 @@ std::unique_ptr<Pass> make_noop_removal();
 // Drops nodes whose results are never used.
 std::unique_ptr<Pass> make_dead_code_removal();
 
+// Merges nodes with the same operator, inputs and attributes.
+std::unique_ptr<Pass> make_common_subexpression_removal();
+
 }  // namespace mrt
