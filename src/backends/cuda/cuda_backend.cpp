@@ -69,6 +69,8 @@ class CudaBackend : public Backend {
         return cuda::make_gemm(g, n, context_);
       case OpType::kConv:
         return cuda::make_conv(g, n, context_);
+      case OpType::kMatMul:
+        return cuda::make_mat_mul(g, n, context_);
     }
     throw std::logic_error("no CUDA kernel for " + to_string(n.op));
   }

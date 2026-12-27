@@ -254,5 +254,15 @@ TEST_F(Cuda, CastAndExpandAndWhere) {
   expect_same_bytes(std::move(g));
 }
 
+
+TEST_F(Cuda, MatMul) {
+  for (const Shape& b : {Shape{{2, 3, 20, 30}}, Shape{{20, 30}}}) {
+    Graph g;
+    const ValueId x = input(g, "a", {{2, 3, 10, 20}});
+    g.add_output(node(g, OpType::kMatMul, "y", {x, input(g, "b", b)}));
+    expect_same(std::move(g));
+  }
+}
+
 }  // namespace
 }  // namespace mrt

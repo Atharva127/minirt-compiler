@@ -181,6 +181,7 @@ if(MRT_ENABLE_CUDA)
     src/backends/cuda/global_average_pool.cu
     src/backends/cuda/gemm.cu
     src/backends/cuda/conv.cu
+    src/backends/cuda/mat_mul.cpp
     src/backends/cuda/cuda_backend.cpp)
   target_link_libraries(mrt PRIVATE CUDA::cudart CUDA::cublas)
 else()
