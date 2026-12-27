@@ -98,5 +98,15 @@ TEST_F(Cuda, AddWithAndWithoutBroadcasting) {
   }
 }
 
+
+TEST_F(Cuda, Transpose) {
+  for (const Ints& perm : {Ints{0, 1, 2, 3}, Ints{0, 2, 1, 3}, Ints{3, 1, 0, 2}}) {
+    Graph g;
+    const ValueId x = input(g, "x", {{2, 3, 4, 50}});
+    g.add_output(node(g, OpType::kTranspose, "y", {x}, {{"perm", perm}}));
+    expect_same(std::move(g));
+  }
+}
+
 }  // namespace
 }  // namespace mrt
