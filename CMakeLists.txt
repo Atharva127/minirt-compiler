@@ -129,6 +129,7 @@ add_library(mrt STATIC
   src/passes/dead_code_removal.cpp
   src/passes/common_subexpression_removal.cpp
   src/passes/batch_norm_folding.cpp
+  src/passes/activation_fusion.cpp
   src/passes/pass_manager.cpp
   src/passes/rewrite.cpp
   src/runtime/executable.cpp

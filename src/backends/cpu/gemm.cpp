@@ -10,7 +10,8 @@ class Gemm : public Kernel {
       : alpha_(attr_or(n, "alpha", 1.0f)),
         beta_(attr_or(n, "beta", 1.0f)),
         trans_a_(attr_or<int64_t>(n, "transA", 0) != 0),
-        trans_b_(attr_or<int64_t>(n, "transB", 0) != 0) {}
+        trans_b_(attr_or<int64_t>(n, "transB", 0) != 0),
+        activation_(n) {}
 
   void run(const std::vector<TensorRef>& in, const std::vector<TensorRef>& out) override {
     const std::vector<int64_t>& a_dims = in[0].shape->dims;
@@ -29,7 +30,8 @@ class Gemm : public Kernel {
           sum += (trans_a_ ? a[k * a_dims[1] + i] : a[i * a_dims[1] + k]) *
                  (trans_b_ ? b[j * b_dims[1] + k] : b[k * b_dims[1] + j]);
         }
-        y[i * cols + j] = alpha_ * sum + (c != nullptr ? beta_ * c[j] : 0.0f);
+        y[i * cols + j] =
+            activation_(alpha_ * sum + (c != nullptr ? beta_ * c[j] : 0.0f));
       }
     }
   }
@@ -37,6 +39,7 @@ class Gemm : public Kernel {
  private:
   float alpha_, beta_;
   bool trans_a_, trans_b_;
+  Activation activation_;
 };
 
 }  // namespace

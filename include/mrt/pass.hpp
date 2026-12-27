@@ -58,4 +58,8 @@ std::unique_ptr<Pass> make_common_subexpression_removal();
 // Merges a batch norm into the weights of the convolution before it.
 std::unique_ptr<Pass> make_batch_norm_folding();
 
+// Merges a Relu into the Conv, Gemm or Add before it, which then applies it to each
+// result before writing it to memory.
+std::unique_ptr<Pass> make_activation_fusion();
+
 }  // namespace mrt

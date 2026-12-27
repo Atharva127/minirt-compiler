@@ -47,7 +47,8 @@ class BatchNormFolding : public Pass {
     if (!can_merge(g, middle)) return false;
     const NodeId conv_id = g.value(middle).producer;
     const Node& conv = g.node(conv_id);
-    if (conv.op != OpType::kConv) return false;
+    // With a Relu in between, the two steps are no longer one multiply and add.
+    if (conv.op != OpType::kConv || conv.attrs.count(kFusedRelu) > 0) return false;
 
     const auto constant = [&g](ValueId v) { return !g.value(v).constant.empty(); };
     if (!std::all_of(conv.inputs.begin() + 1, conv.inputs.end(), constant) ||

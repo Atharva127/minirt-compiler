@@ -17,6 +17,16 @@ std::unique_ptr<Kernel> make_gemm(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_conv(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_transpose(const Graph& g, const Node& n);
 
+// The last step of a kernel whose node may have a Relu merged into it.
+class Activation {
+ public:
+  explicit Activation(const Node& n) : relu_(n.attrs.count(kFusedRelu) > 0) {}
+  float operator()(float x) const { return relu_ && !(x > 0.0f) ? 0.0f : x; }
+
+ private:
+  bool relu_;
+};
+
 // The elements of a float tensor.
 inline float* floats(const TensorRef& t) { return static_cast<float*>(t.data); }
 

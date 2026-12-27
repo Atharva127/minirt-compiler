@@ -12,7 +12,8 @@ class Conv : public Kernel {
   explicit Conv(const Node& n)
       : strides_(attr_or(n, "strides", Ints{1, 1})),
         pads_(attr_or(n, "pads", Ints{0, 0, 0, 0})),
-        dilations_(attr_or(n, "dilations", Ints{1, 1})) {}
+        dilations_(attr_or(n, "dilations", Ints{1, 1})),
+        activation_(n) {}
 
   void run(const std::vector<TensorRef>& in, const std::vector<TensorRef>& out) override {
     const Ints& x_dims = in[0].shape->dims;
@@ -43,7 +44,7 @@ class Conv : public Kernel {
                 }
               }
             }
-            *y++ = sum;
+            *y++ = activation_(sum);
           }
         }
       }
@@ -52,6 +53,7 @@ class Conv : public Kernel {
 
  private:
   Ints strides_, pads_, dilations_;
+  Activation activation_;
 };
 
 }  // namespace

@@ -75,6 +75,9 @@ T attr_or(const Node& node, const std::string& key, T fallback) {
 // perm[i]. Throws if the node's own list is not an order of `rank` dimensions.
 std::vector<int64_t> transpose_perm(const Node& node, std::size_t rank);
 
+// The attribute that marks a Conv, Gemm or Add which also applies a Relu to its result.
+constexpr const char* kFusedRelu = "fused_relu";
+
 class Graph {
  public:
   // The graph owns the links, so any producer or users already in `v` are dropped.

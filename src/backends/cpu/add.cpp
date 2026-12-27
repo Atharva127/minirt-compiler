@@ -18,10 +18,11 @@ std::vector<int64_t> broadcast_strides(const Shape& in, const Shape& out) {
 
 class Add : public Kernel {
  public:
-  Add(const Shape& a, const Shape& b, const Shape& out)
+  Add(const Shape& a, const Shape& b, const Shape& out, const Node& n)
       : dims_(out.dims),
         a_strides_(broadcast_strides(a, out)),
-        b_strides_(broadcast_strides(b, out)) {}
+        b_strides_(broadcast_strides(b, out)),
+        activation_(n) {}
 
   void run(const std::vector<TensorRef>& in, const std::vector<TensorRef>& out) override {
     float* y = floats(out[0]);
@@ -33,7 +34,7 @@ class Add : public Kernel {
   // forward by one for every element written.
   void add(std::size_t d, const float* a, const float* b, float*& y) const {
     if (d == dims_.size()) {
-      *y++ = *a + *b;
+      *y++ = activation_(*a + *b);
       return;
     }
     for (int64_t i = 0; i < dims_[d]; ++i) {
@@ -42,13 +43,14 @@ class Add : public Kernel {
   }
 
   std::vector<int64_t> dims_, a_strides_, b_strides_;
+  Activation activation_;
 };
 
 }  // namespace
 
 std::unique_ptr<Kernel> make_add(const Graph& g, const Node& n) {
   return std::make_unique<Add>(g.value(n.inputs[0]).shape, g.value(n.inputs[1]).shape,
-                               g.value(n.outputs[0]).shape);
+                               g.value(n.outputs[0]).shape, n);
 }
 
 }  // namespace mrt::cpu

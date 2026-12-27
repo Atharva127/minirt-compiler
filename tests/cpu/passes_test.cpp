@@ -317,5 +317,70 @@ TEST(BatchNormFolding, DoesNotChangeAWeightThatAnotherNodeShares) {
   expect_near(test::run(c.g, {kImage}), before);
 }
 
+
+TEST(ActivationFusion, MergesReluIntoConvGemmAndAdd) {
+  Graph g;
+  const ValueId x = input(g, "x", {{1, 1, 1, 2}});
+  const ValueId conv =
+      node(g, OpType::kConv, "conv", {x, weight(g, "w", {{1, 1, 1, 1}}, {-1})});
+  const ValueId relu1 = node(g, OpType::kRelu, "relu1", {conv});
+  const ValueId sum = node(g, OpType::kAdd, "sum", {relu1, x});
+  const ValueId relu2 = node(g, OpType::kRelu, "relu2", {sum});
+  const ValueId flat = node(g, OpType::kFlatten, "flat", {relu2});
+  const ValueId fc =
+      node(g, OpType::kGemm, "fc", {flat, weight(g, "v", {{2, 2}}, {1, -1, 1, -1})});
+  g.add_output(node(g, OpType::kRelu, "y", {fc}));
+  infer_shapes(g);
+  const Floats before = test::run(g, {{-3, 2}});
+  EXPECT_EQ(before, (Floats{2, 0}));
+  EXPECT_TRUE(apply(make_activation_fusion(), g));
+  EXPECT_EQ(g.num_nodes(), 4u);
+  EXPECT_EQ(g.value(g.outputs()[0]).name, "y");
+  EXPECT_EQ(test::run(g, {{-3, 2}}), before);
+}
+
+TEST(ActivationFusion, StopsAtASkipConnection) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2}});
+  const ValueId sum = node(g, OpType::kAdd, "sum", {x, x});
+  const ValueId relu = node(g, OpType::kRelu, "relu", {sum});
+  g.add_output(node(g, OpType::kAdd, "y", {relu, sum}));  // needs `sum` without Relu
+  infer_shapes(g);
+  EXPECT_FALSE(apply(make_activation_fusion(), g));
+}
+
+TEST(ActivationFusion, StopsAtAGraphOutput) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2}});
+  const ValueId sum = node(g, OpType::kAdd, "sum", {x, x});
+  g.add_output(node(g, OpType::kRelu, "relu", {sum}));
+  g.add_output(sum);
+  infer_shapes(g);
+  EXPECT_FALSE(apply(make_activation_fusion(), g));
+}
+
+TEST(ActivationFusion, LeavesOtherOperatorsAlone) {
+  Graph g;
+  const ValueId x = input(g, "x", {{1, 1, 2, 2}});
+  const ValueId pool = node(g, OpType::kGlobalAveragePool, "pool", {x});
+  g.add_output(node(g, OpType::kRelu, "y", {pool}));
+  infer_shapes(g);
+  EXPECT_FALSE(apply(make_activation_fusion(), g));
+}
+
+TEST(BatchNormFolding, StopsAtAMergedRelu) {
+  // Conv -> Relu -> BatchNormalization, where the Relu is merged first.
+  Graph g;
+  const ValueId x = input(g, "x", {{1, 1, 1, 2}});
+  const ValueId conv =
+      node(g, OpType::kConv, "conv", {x, weight(g, "w", {{1, 1, 1, 1}}, {1})});
+  const ValueId relu = node(g, OpType::kRelu, "relu", {conv});
+  const ValueId p = weight(g, "p", {{1}}, {1});
+  g.add_output(node(g, OpType::kBatchNormalization, "bn", {relu, p, p, p, p}));
+  infer_shapes(g);
+  EXPECT_TRUE(apply(make_activation_fusion(), g));
+  EXPECT_FALSE(apply(make_batch_norm_folding(), g));
+}
+
 }  // namespace
 }  // namespace mrt
