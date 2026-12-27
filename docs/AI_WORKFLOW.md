@@ -12,3 +12,4 @@ AVX2 micro-kernel, were generated in the end, at Atharva's request.
 | M3 | | `PassManager`, passes 1 to 6, Identity, Reshape, Transpose | A test where each pass applies and one where it must not. ResNet-18 has 69, 49 and 32 nodes, and still matches ONNX Runtime |
 | M4 | | Liveness analysis, `plan_memory` (Atharva asked for it to be generated), `lower_bound`, `verify_plan`, the arena in `Executable`, the tests | Hand-made cases, 500 random cases, and the ResNet-18 targets from the spec |
 | M5 | | `ThreadPool`, matrix multiply versions 1 to 4 with threads, the AVX2 micro-kernel, im2col convolution, `mrt bench` | Every version against version 1 on random sizes, ResNet-18 against ONNX Runtime with every version, address and thread sanitizers |
+| M6 | | `CudaBackend`, the CUDA kernels | Every kernel against the CPU on random inputs, every tensor of ResNet-18 against ONNX Runtime |

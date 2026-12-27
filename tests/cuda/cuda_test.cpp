@@ -4,9 +4,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <random>
+#include <string>
 
 #include "../cpu/test_util.hpp"
+#include "mrt/loader.hpp"
+#include "mrt/pass.hpp"
+#include "mrt/reference.hpp"
 
 namespace mrt {
 namespace {
@@ -181,6 +186,28 @@ TEST_F(Cuda, Conv) {
       inputs.push_back(weight(g, "b", bias, random_floats(bias)));
     }
     g.add_output(node(g, OpType::kConv, "y", inputs, attrs));
+    expect_same(std::move(g));
+  }
+}
+
+
+// The reference holds every tensor that ONNX Runtime computed.
+TEST_F(Cuda, ResNet18MatchesTheCpuAndOnnxRuntime) {
+  const std::string model = std::string(MRT_MODEL_DIR) + "/resnet18.onnx";
+  const std::string reference = std::string(MRT_MODEL_DIR) + "/resnet18.ref";
+  if (!std::ifstream(reference + "/index.txt")) GTEST_SKIP() << "no reference results";
+  for (const bool passes : {false, true}) {
+    Graph g = load_onnx(model);
+    infer_shapes(g);
+    if (passes) {
+      PassManager manager;
+      for (auto& pass : make_all_passes(evaluate_node)) manager.add(std::move(pass));
+      manager.run(g);
+    }
+    Executable exe(g, make_cuda_backend());
+    const std::vector<Comparison> results = compare_with_reference(exe, reference);
+    EXPECT_EQ(results.size(), passes ? 32u : 69u);
+    for (const Comparison& r : results) EXPECT_LE(r.error, 1e-4) << r.tensor;
     expect_same(std::move(g));
   }
 }

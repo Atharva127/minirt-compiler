@@ -8,6 +8,7 @@
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -37,8 +38,9 @@ constexpr const char* kUsage =
     "LIST is all (the default), none, or names separated by commas. A list that starts\n"
     "with a minus sign, such as -batch-norm-folding, means all except those.\n"
     "\n"
-    "run, compare and bench also take --threads N (default 1) and --kernels V, which\n"
-    "picks an older version of the CPU kernels, from 1 to 4 (default: the fastest).\n";
+    "run, compare and bench also take --device cpu or cuda (default cpu). For the CPU,\n"
+    "--threads N sets the threads (default 1), and --kernels V picks an older version of\n"
+    "the kernels, from 1 to 4 (default: the fastest).\n";
 
 constexpr double kMiB = 1024.0 * 1024.0;
 
@@ -112,8 +114,12 @@ mrt::Graph load(const Arguments& args, bool log_passes = false) {
   return g;
 }
 
-mrt::CpuOptions cpu_options(const Arguments& args) {
-  return {std::stoi(args.get("--kernels", "0")), std::stoi(args.get("--threads", "1"))};
+std::unique_ptr<mrt::Backend> make_backend(const Arguments& args) {
+  const std::string device = args.get("--device", "cpu");
+  if (device == "cuda") return mrt::make_cuda_backend();
+  if (device != "cpu") throw UsageError("unknown device '" + device + "'");
+  return mrt::make_cpu_backend({std::stoi(args.get("--kernels", "0")),
+                                std::stoi(args.get("--threads", "1"))});
 }
 
 int inspect(const Arguments& args) {
@@ -160,7 +166,7 @@ int inspect(const Arguments& args) {
 }
 
 int run(const Arguments& args) {
-  mrt::Executable exe(load(args), mrt::make_cpu_backend(cpu_options(args)));
+  mrt::Executable exe(load(args), make_backend(args));
   const mrt::Graph& g = exe.graph();
 
   if (args.options.count("--input") != g.inputs().size()) {
@@ -207,7 +213,7 @@ int compare(const Arguments& args) {
   if (reference.empty()) throw UsageError("no --reference given");
   const double tolerance = std::stod(args.get("--tolerance", "1e-4"));
 
-  mrt::Executable exe(load(args), mrt::make_cpu_backend(cpu_options(args)));
+  mrt::Executable exe(load(args), make_backend(args));
   double largest = 0;
   const std::vector<mrt::Comparison> results =
       mrt::compare_with_reference(exe, reference);
@@ -228,7 +234,7 @@ int bench(const Arguments& args) {
   using Clock = std::chrono::steady_clock;
   const int iters = std::stoi(args.get("--iters", "100"));
   if (iters < 1) throw UsageError("--iters must be at least 1");
-  mrt::Executable exe(load(args), mrt::make_cpu_backend(cpu_options(args)));
+  mrt::Executable exe(load(args), make_backend(args));
   const mrt::Graph& g = exe.graph();
 
   // The values do not matter for the time, as long as they are ordinary numbers.
@@ -270,14 +276,15 @@ int main(int argc, char** argv) {
     const std::vector<std::string> rest(args.begin() + 1, args.end());
     if (args[0] == "inspect") return inspect({rest, {"--passes", "--dump-dot"}});
     if (args[0] == "run") {
-      return run({rest, {"--input", "--output", "--passes", "--threads", "--kernels"}});
+      return run({rest, {"--input", "--output", "--passes", "--device", "--threads",
+                         "--kernels"}});
     }
     if (args[0] == "compare") {
-      return compare({rest, {"--reference", "--tolerance", "--passes", "--threads",
-                             "--kernels"}});
+      return compare({rest, {"--reference", "--tolerance", "--passes", "--device",
+                             "--threads", "--kernels"}});
     }
     if (args[0] == "bench") {
-      return bench({rest, {"--iters", "--passes", "--threads", "--kernels"}});
+      return bench({rest, {"--iters", "--passes", "--device", "--threads", "--kernels"}});
     }
     throw UsageError("unknown command '" + args[0] + "'");
   } catch (const UsageError& error) {

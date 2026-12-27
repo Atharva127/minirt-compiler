@@ -36,9 +36,9 @@ namespace {
 using Ints = std::vector<int64_t>;
 
 // Runs the graph and returns how many allocations that took.
-int allocations_in_run(Graph g, CpuOptions options) {
+int allocations_in_run(Graph g, std::unique_ptr<Backend> backend) {
   infer_shapes(g);
-  Executable exe(std::move(g), make_cpu_backend(options));
+  Executable exe(std::move(g), std::move(backend));
   std::vector<std::vector<std::byte>> data;
   std::vector<const void*> inputs;
   std::vector<void*> outputs;
@@ -61,8 +61,8 @@ TEST(Allocation, TheCounterWorks) {
   EXPECT_EQ(allocations - before, 1);
 }
 
-TEST(Allocation, RunAllocatesNothing) {
-  // One node of every kind.
+// One node of every kind.
+Graph every_operator() {
   Graph g;
   using test::node;
   using test::weight;
@@ -80,12 +80,27 @@ TEST(Allocation, RunAllocatesNothing) {
   const ValueId average = node(g, OpType::kGlobalAveragePool, "average", {pool});
   const ValueId flat = node(g, OpType::kFlatten, "flat", {average});
   g.add_output(node(g, OpType::kGemm, "fc", {flat, weight(g, "fc_w", {{2, 5}})}));
+  return g;
+}
+
+TEST(Allocation, RunAllocatesNothingOnTheCpu) {
+  const Graph g = every_operator();
   for (const int version : {0, 1, 2, 3}) {
     for (const int threads : {1, 4}) {
-      EXPECT_EQ(allocations_in_run(g, {version, threads}), 0)
+      EXPECT_EQ(allocations_in_run(g, make_cpu_backend({version, threads})), 0)
           << "version " << version << ", " << threads << " threads";
     }
   }
+}
+
+TEST(Allocation, RunAllocatesNothingOnTheGpu) {
+  std::unique_ptr<Backend> backend;
+  try {
+    backend = make_cuda_backend();
+  } catch (const std::exception& error) {
+    GTEST_SKIP() << error.what();
+  }
+  EXPECT_EQ(allocations_in_run(every_operator(), std::move(backend)), 0);
 }
 
 }  // namespace
