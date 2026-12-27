@@ -1,4 +1,4 @@
-#include <cstring>
+#include <algorithm>
 
 #include "kernels.hpp"
 
@@ -10,7 +10,7 @@ class ShapeOf : public Kernel {
  public:
   void run(const std::vector<TensorRef>& in, const std::vector<TensorRef>& out) override {
     const std::vector<int64_t>& dims = in[0].shape->dims;
-    std::memcpy(out[0].data, dims.data(), dims.size() * sizeof(int64_t));
+    std::copy(dims.begin(), dims.end(), static_cast<int64_t*>(out[0].data));
   }
 };
 

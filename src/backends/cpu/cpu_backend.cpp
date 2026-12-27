@@ -34,11 +34,12 @@ class CpuBackend : public Backend {
     return p;
   }
   void free(void* p) noexcept override { std::free(p); }
+  // An empty tensor may come with a null pointer, which memcpy does not allow.
   void upload(void* dst, const void* src, std::size_t bytes) override {
-    std::memcpy(dst, src, bytes);
+    if (bytes > 0) std::memcpy(dst, src, bytes);
   }
   void download(void* dst, const void* src, std::size_t bytes) override {
-    std::memcpy(dst, src, bytes);
+    if (bytes > 0) std::memcpy(dst, src, bytes);
   }
   void synchronize() override {}  // CPU kernels are done when run() returns
 
