@@ -72,5 +72,15 @@ TEST_F(Cuda, CopiesInputsWeightsAndOutputs) {
   EXPECT_EQ(b, (Floats{7, 8}));
 }
 
+
+TEST_F(Cuda, Relu) {
+  // Fewer elements than one block, exactly one block, and one more.
+  for (const int64_t n : {1, 256, 257, 10000}) {
+    Graph g;
+    g.add_output(node(g, OpType::kRelu, "y", {input(g, "x", {{n}})}));
+    expect_same(std::move(g));
+  }
+}
+
 }  // namespace
 }  // namespace mrt

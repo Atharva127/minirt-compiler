@@ -10,6 +10,7 @@
 namespace mrt::cuda {
 
 std::unique_ptr<Kernel> make_copy(const Graph& g, const Node& n, Context& context);
+std::unique_ptr<Kernel> make_relu(const Graph& g, const Node& n, Context& context);
 
 // The elements of a float tensor, in GPU memory.
 inline float* floats(const TensorRef& t) { return static_cast<float*>(t.data); }

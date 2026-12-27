@@ -166,6 +166,7 @@ target_link_libraries(mrt PRIVATE onnx_proto Threads::Threads)
 if(MRT_ENABLE_CUDA)
   target_sources(mrt PRIVATE
     src/backends/cuda/copy.cpp
+    src/backends/cuda/relu.cu
     src/backends/cuda/cuda_backend.cpp)
   target_link_libraries(mrt PRIVATE CUDA::cudart CUDA::cublas)
 else()
