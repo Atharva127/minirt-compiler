@@ -46,8 +46,8 @@ class CpuBackend : public Backend {
         return cpu::make_batch_norm(g, n);
       case OpType::kGemm:
         return cpu::make_gemm(g, n);
-      default:
-        break;
+      case OpType::kConv:
+        return cpu::make_conv(g, n);
     }
     throw std::logic_error("no CPU kernel for " + to_string(n.op));
   }

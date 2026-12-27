@@ -104,5 +104,33 @@ TEST(Gemm, TransposesBothInputs) {
   EXPECT_EQ(run(g, {{1, 2}, {1, 4, 2, 5, 3, 6}}), (Floats{9, 12, 15}));
 }
 
+TEST(Conv, SumsOverInputChannelsAndAddsTheBias) {
+  Graph g;
+  const ValueId x = input(g, "x", {{1, 2, 1, 2}});
+  g.add_output(node(g, OpType::kConv, "y",
+                    {x, weight(g, "w", {{2, 2, 1, 1}}, {1, 10, 2, 0}),
+                     weight(g, "b", {{2}}, {0, 100})}));
+  EXPECT_EQ(run(g, {{1, 2, 3, 4}}), (Floats{31, 42, 102, 104}));
+}
+
+TEST(Conv, StridesPadsAndDilations) {
+  Graph g;
+  const ValueId x = input(g, "x", {{1, 1, 3, 3}});
+  // The window covers rows 0 and 2 because of the dilation. One row of padding on top,
+  // two columns on the right.
+  g.add_output(node(
+      g, OpType::kConv, "y", {x, weight(g, "w", {{1, 1, 2, 2}}, {1, 2, 3, 4})},
+      {{"strides", Ints{1, 2}}, {"pads", Ints{1, 0, 0, 2}}, {"dilations", Ints{2, 1}}}));
+  // Row 0 reads padding and row 1: 3*4+4*5, 3*6. Row 1 reads rows 0 and 2.
+  EXPECT_EQ(run(g, {{1, 2, 3, 4, 5, 6, 7, 8, 9}}), (Floats{32, 18, 58, 30}));
+}
+
+TEST(Conv, EveryImageInTheBatch) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 1, 1, 1}});
+  g.add_output(node(g, OpType::kConv, "y", {x, weight(g, "w", {{1, 1, 1, 1}}, {3})}));
+  EXPECT_EQ(run(g, {{1, 2}}), (Floats{3, 6}));
+}
+
 }  // namespace
 }  // namespace mrt
