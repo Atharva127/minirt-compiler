@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "mrt/graph.hpp"
@@ -54,5 +55,9 @@ std::unique_ptr<Backend> make_cpu_backend(CpuOptions options = {});
 
 // Uses the first GPU. Throws if there is none, or if the build has MRT_ENABLE_CUDA off.
 std::unique_ptr<Backend> make_cuda_backend();
+
+// The CUDA code that MiniRT writes for the fused nodes of a graph. Equal nodes share one
+// kernel. This works in every build.
+std::vector<std::string> generated_cuda_code(const Graph& g);
 
 }  // namespace mrt

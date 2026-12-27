@@ -140,6 +140,7 @@ add_library(mrt STATIC
   src/backends/cpu/shape.cpp
   src/backends/cpu/softmax.cpp
   src/backends/cpu/transpose.cpp
+  src/backends/cuda/codegen.cpp
   src/backends/walk.cpp
   src/ir/dot.cpp
   src/ir/graph.cpp
@@ -220,6 +221,7 @@ enable_testing()
 # Build one program that holds all the CPU tests.
 add_executable(mrt_tests
   tests/cpu/allocation_test.cpp
+  tests/cpu/codegen_test.cpp
   tests/cpu/executable_test.cpp
   tests/cpu/graph_test.cpp
   tests/cpu/kernels_test.cpp

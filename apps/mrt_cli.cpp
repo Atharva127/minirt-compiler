@@ -28,6 +28,7 @@ namespace {
 
 constexpr const char* kUsage =
     "usage: mrt inspect MODEL.onnx [--passes LIST] [--dump-dot FILE]\n"
+    "                    [--dump-kernels FILE]\n"
     "       mrt run     MODEL.onnx --input FILE [--input FILE ...] [--output FILE]\n"
     "                    [--passes LIST]\n"
     "       mrt compare MODEL.onnx --reference DIR [--tolerance 1e-4] [--passes LIST]\n"
@@ -156,6 +157,13 @@ int inspect(const Arguments& args) {
             << " MiB with one buffer each, "
             << mrt::plan_memory(live.lives).arena_bytes / kMiB << " MiB planned, "
             << mrt::lower_bound(live.lives) / kMiB << " MiB is the lower bound\n";
+
+  const std::string kernel_file = args.get("--dump-kernels", "");
+  if (!kernel_file.empty()) {
+    std::ofstream file(kernel_file);
+    for (const std::string& code : mrt::generated_cuda_code(g)) file << code << "\n";
+    if (!file.flush()) throw std::runtime_error("cannot write " + kernel_file);
+  }
 
   const std::string dot_file = args.get("--dump-dot", "");
   if (!dot_file.empty()) {
@@ -289,7 +297,7 @@ int main(int argc, char** argv) {
   try {
     if (args.empty()) throw UsageError("no command given");
     const std::vector<std::string> rest(args.begin() + 1, args.end());
-    if (args[0] == "inspect") return inspect({rest, {"--passes", "--dump-dot"}});
+    if (args[0] == "inspect") return inspect({rest, {"--passes", "--dump-dot", "--dump-kernels"}});
     if (args[0] == "run") {
       return run({rest, {"--input", "--output", "--passes", "--device", "--threads",
                          "--kernels"}});
