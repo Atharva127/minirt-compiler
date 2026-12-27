@@ -17,6 +17,7 @@
 #include "mrt/executable.hpp"
 #include "mrt/graph.hpp"
 #include "mrt/loader.hpp"
+#include "mrt/memory_planner.hpp"
 #include "mrt/pass.hpp"
 #include "mrt/reference.hpp"
 
@@ -33,6 +34,8 @@ constexpr const char* kUsage =
     "\n"
     "LIST is all (the default), none, or names separated by commas. A list that starts\n"
     "with a minus sign, such as -batch-norm-folding, means all except those.\n";
+
+constexpr double kMiB = 1024.0 * 1024.0;
 
 // A mistake in how the tool was called, as opposed to a problem with the model.
 struct UsageError : std::runtime_error {
@@ -128,7 +131,15 @@ int inspect(const Arguments& args) {
   std::cout << "\n" << g.num_nodes() << " nodes:";
   for (const auto& [op, count] : op_counts) std::cout << " " << count << " " << op;
   std::cout << "\nweights: " << std::fixed << std::setprecision(1)
-            << weight_bytes / (1024.0 * 1024.0) << " MiB\n";
+            << weight_bytes / kMiB << " MiB\n";
+
+  const mrt::Liveness live = mrt::find_lifetimes(g);
+  std::size_t tensor_bytes = 0;
+  for (const mrt::TensorLife& t : live.lives) tensor_bytes += t.bytes;
+  std::cout << "intermediate tensors: " << tensor_bytes / kMiB
+            << " MiB with one buffer each, "
+            << mrt::plan_memory(live.lives).arena_bytes / kMiB << " MiB planned, "
+            << mrt::lower_bound(live.lives) / kMiB << " MiB is the lower bound\n";
 
   const std::string dot_file = args.get("--dump-dot", "");
   if (!dot_file.empty()) {

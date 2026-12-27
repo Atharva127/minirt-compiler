@@ -12,6 +12,7 @@
 
 #include "mrt/graph.hpp"
 #include "mrt/loader.hpp"
+#include "mrt/memory_planner.hpp"
 #include "mrt/pass.hpp"
 #include "mrt/reference.hpp"
 
@@ -21,6 +22,12 @@ namespace {
 const std::string kModel = std::string(MRT_MODEL_DIR) + "/resnet18.onnx";
 const std::string kShapes = std::string(MRT_MODEL_DIR) + "/resnet18.shapes";
 const std::string kReference = std::string(MRT_MODEL_DIR) + "/resnet18.ref";
+
+std::vector<PassResult> run_all_passes(Graph& g) {
+  PassManager manager;
+  for (auto& pass : make_all_passes(evaluate_node)) manager.add(std::move(pass));
+  return manager.run(g);
+}
 
 TEST(ResNet18, EveryShapeMatchesOnnxShapeInference) {
   std::ifstream file(kShapes);
@@ -57,10 +64,8 @@ TEST(ResNet18, PassesGiveTheExpectedNodeCountsAndTheSameResults) {
   Graph g = load_onnx(kModel);
   infer_shapes(g);
   EXPECT_EQ(g.num_nodes(), 69u);
-  PassManager manager;
-  for (auto& pass : make_all_passes(evaluate_node)) manager.add(std::move(pass));
   std::map<std::string, std::size_t> nodes_after;
-  for (const PassResult& r : manager.run(g)) nodes_after[r.name] = r.nodes_after;
+  for (const PassResult& r : run_all_passes(g)) nodes_after[r.name] = r.nodes_after;
   EXPECT_EQ(nodes_after["batch-norm-folding"], 49u);
   EXPECT_EQ(nodes_after["activation-fusion"], 32u);
 
@@ -68,6 +73,27 @@ TEST(ResNet18, PassesGiveTheExpectedNodeCountsAndTheSameResults) {
   const std::vector<Comparison> results = compare_with_reference(exe, kReference);
   EXPECT_EQ(results.size(), 32u);
   for (const Comparison& r : results) EXPECT_LE(r.error, 1e-4) << r.tensor;
+}
+
+// The targets in docs/SPEC.md, Milestone 4, in MiB with one decimal.
+void check_memory(const Graph& g, double one_buffer_each, double planned) {
+  const Liveness live = find_lifetimes(g);
+  std::size_t total = 0;
+  for (const TensorLife& t : live.lives) total += t.bytes;
+  const MemoryPlan plan = plan_memory(live.lives);
+  constexpr double kMiB = 1024 * 1024;
+  EXPECT_NEAR(total / kMiB, one_buffer_each, 0.05);
+  EXPECT_NEAR(plan.arena_bytes / kMiB, planned, 0.05);
+  EXPECT_EQ(plan.arena_bytes, lower_bound(live.lives));
+}
+
+TEST(ResNet18, MemoryPlanHitsTheTargets) {
+  if (!std::ifstream(kModel)) GTEST_SKIP() << "no exported model";
+  Graph g = load_onnx(kModel);
+  infer_shapes(g);
+  check_memory(g, 31.4, 6.1);
+  run_all_passes(g);
+  check_memory(g, 13.1, 3.8);
 }
 
 }  // namespace

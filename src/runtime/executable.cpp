@@ -3,6 +3,8 @@
 #include <stdexcept>
 #include <utility>
 
+#include "mrt/memory_planner.hpp"
+
 namespace mrt {
 
 std::size_t value_bytes(const Value& v) {
@@ -17,14 +19,24 @@ Executable::Executable(Graph g, std::unique_ptr<Backend> backend)
     : graph_(std::move(g)), backend_(std::move(backend)), data_(graph_.num_values()) {
   graph_.verify();
 
-  // One buffer per tensor that something reads or writes.
+  // All node outputs share one block of memory.
+  const Liveness live = find_lifetimes(graph_);
+  const MemoryPlan plan = plan_memory(live.lives);
+  verify_plan(live.lives, plan);
+  if (plan.arena_bytes > 0) {
+    buffers_.push_back(allocate(plan.arena_bytes));
+    auto* arena = static_cast<std::byte*>(buffers_.back().get());
+    for (std::size_t i = 0; i < live.values.size(); ++i) {
+      data_[live.values[i]] = arena + plan.offsets[i];
+    }
+  }
+
+  // Graph inputs and weights have a buffer each.
   for (std::size_t i = 0; i < graph_.num_values(); ++i) {
     const auto id = static_cast<ValueId>(i);
     const Value& v = graph_.value(id);
-    if (v.producer == -1 && v.users.empty() && !graph_.is_input(id) &&
-        !graph_.is_output(id)) {
-      continue;
-    }
+    if (v.producer != -1) continue;
+    if (v.users.empty() && !graph_.is_input(id) && !graph_.is_output(id)) continue;
     buffers_.push_back(allocate(value_bytes(v)));
     data_[i] = buffers_.back().get();
     if (!v.constant.empty()) {

@@ -13,7 +13,7 @@ namespace mrt {
 
 class Executable {
  public:
-  // Creates one kernel per node, allocates every tensor and uploads the weights.
+  // Creates one kernel per node, plans the memory, allocates it and uploads the weights.
   // The graph must already have shapes.
   Executable(Graph g, std::unique_ptr<Backend> backend);
   Executable(const Executable&) = delete;
@@ -28,7 +28,8 @@ class Executable {
   void run(const std::vector<const void*>& inputs, const std::vector<void*>& outputs,
            const StepCallback& after_step = {});
 
-  // Copies out the current contents of any tensor.
+  // Copies out the current contents of any tensor. A tensor's memory is reused after
+  // its last reader has run, so read a node's output from the callback of run().
   std::vector<std::byte> read(ValueId id) const;
 
   const Graph& graph() const { return graph_; }

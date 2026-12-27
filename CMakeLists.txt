@@ -132,6 +132,8 @@ add_library(mrt STATIC
   src/passes/activation_fusion.cpp
   src/passes/pass_manager.cpp
   src/passes/rewrite.cpp
+  src/planner/liveness.cpp
+  src/planner/plan_memory.cpp
   src/runtime/executable.cpp
   src/runtime/reference.cpp)
 # PUBLIC: code that links to mrt can also write #include "mrt/graph.hpp".
@@ -171,6 +173,7 @@ add_executable(mrt_tests
   tests/cpu/graph_test.cpp
   tests/cpu/kernels_test.cpp
   tests/cpu/loader_test.cpp
+  tests/cpu/memory_planner_test.cpp
   tests/cpu/onnx_proto_test.cpp
   tests/cpu/passes_test.cpp
   tests/cpu/resnet18_test.cpp
