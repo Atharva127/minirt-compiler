@@ -42,5 +42,11 @@ TEST(Add, ScalarInput) {
   EXPECT_EQ(run(g, {{1, 2, 3}, {5}}), (Floats{6, 7, 8}));
 }
 
+TEST(Flatten, KeepsTheElements) {
+  Graph g;
+  g.add_output(node(g, OpType::kFlatten, "y", {input(g, "x", {{1, 2, 2}})}));
+  EXPECT_EQ(run(g, {{1, 2, 3, 4}}), (Floats{1, 2, 3, 4}));
+}
+
 }  // namespace
 }  // namespace mrt

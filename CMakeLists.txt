@@ -111,6 +111,7 @@ target_link_libraries(onnx_proto PUBLIC protobuf::libprotobuf)
 add_library(mrt STATIC
   src/backends/cpu/add.cpp
   src/backends/cpu/cpu_backend.cpp
+  src/backends/cpu/flatten.cpp
   src/backends/cpu/relu.cpp
   src/ir/dot.cpp
   src/ir/graph.cpp

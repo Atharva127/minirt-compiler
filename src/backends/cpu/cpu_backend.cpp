@@ -36,6 +36,8 @@ class CpuBackend : public Backend {
         return cpu::make_relu(g, n);
       case OpType::kAdd:
         return cpu::make_add(g, n);
+      case OpType::kFlatten:
+        return cpu::make_flatten(g, n);
       default:
         break;
     }
