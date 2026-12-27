@@ -87,6 +87,10 @@ class CpuBackend : public Backend {
         return cpu::make_gather(g, n);
       case OpType::kGatherElements:
         return cpu::make_gather_elements(g, n);
+      case OpType::kConcat:
+        return cpu::make_concat(g, n);
+      case OpType::kShape:
+        return cpu::make_shape(g, n);
     }
     throw std::logic_error("no CPU kernel for " + to_string(n.op));
   }

@@ -28,6 +28,8 @@ std::unique_ptr<Kernel> make_softmax(const Graph& g, const Node& n, ThreadPool& 
 std::unique_ptr<Kernel> make_layer_norm(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_gather(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_gather_elements(const Graph& g, const Node& n);
+std::unique_ptr<Kernel> make_concat(const Graph& g, const Node& n);
+std::unique_ptr<Kernel> make_shape(const Graph& g, const Node& n);
 
 // The last step of a kernel whose node may have a Relu merged into it.
 class Activation {

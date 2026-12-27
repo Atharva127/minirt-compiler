@@ -121,6 +121,7 @@ target_link_libraries(onnx_proto PUBLIC protobuf::libprotobuf)
 # and the tests.
 add_library(mrt STATIC
   src/backends/cpu/batch_norm.cpp
+  src/backends/cpu/concat.cpp
   src/backends/cpu/conv.cpp
   src/backends/cpu/conv_im2col.cpp
   src/backends/cpu/cpu_backend.cpp
@@ -135,6 +136,7 @@ add_library(mrt STATIC
   src/backends/cpu/max_pool.cpp
   src/backends/cpu/micro_kernel_avx2.cpp
   src/backends/cpu/relu.cpp
+  src/backends/cpu/shape.cpp
   src/backends/cpu/softmax.cpp
   src/backends/cpu/transpose.cpp
   src/backends/walk.cpp
