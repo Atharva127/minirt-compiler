@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <exception>
 #include <fstream>
 #include <iomanip>
@@ -99,7 +100,7 @@ mrt::PassManager choose_passes(const std::string& list) {
 // Loads the model and runs the passes chosen with --passes.
 mrt::Graph load(const Arguments& args, bool log_passes = false) {
   mrt::Graph g = mrt::load_onnx(args.model);
-  mrt::infer_shapes(g);
+  mrt::infer_shapes(g, mrt::evaluate_node);
 
   const std::vector<mrt::PassResult> results =
       choose_passes(args.get("--passes", "all")).run(g);
@@ -230,6 +231,14 @@ int compare(const Arguments& args) {
   return 0;
 }
 
+// Writes `value` to every element of a tensor.
+template <typename T>
+void fill(std::vector<std::byte>& tensor, T value) {
+  for (std::size_t i = 0; i < tensor.size(); i += sizeof(T)) {
+    std::memcpy(tensor.data() + i, &value, sizeof(T));
+  }
+}
+
 int bench(const Arguments& args) {
   using Clock = std::chrono::steady_clock;
   const int iters = std::stoi(args.get("--iters", "100"));
@@ -238,12 +247,18 @@ int bench(const Arguments& args) {
   const mrt::Graph& g = exe.graph();
 
   // The values do not matter for the time, as long as they are ordinary numbers.
-  std::vector<std::vector<float>> input_data;
+  std::vector<std::vector<std::byte>> input_data;
   std::vector<std::vector<char>> output_data;
   std::vector<const void*> inputs;
   std::vector<void*> outputs;
   for (const mrt::ValueId id : g.inputs()) {
-    input_data.emplace_back(mrt::value_bytes(g.value(id)) / sizeof(float), 0.5f);
+    const mrt::Value& v = g.value(id);
+    input_data.emplace_back(mrt::value_bytes(v));
+    if (v.dtype == mrt::DType::kFloat32) {
+      fill(input_data.back(), 0.5f);
+    } else if (v.dtype == mrt::DType::kInt64) {
+      fill(input_data.back(), int64_t{1});
+    }
     inputs.push_back(input_data.back().data());
   }
   for (const mrt::ValueId id : g.outputs()) {

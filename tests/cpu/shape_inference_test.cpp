@@ -157,5 +157,55 @@ TEST(ShapeInference, Transpose) {
   }
 }
 
+
+TEST(ShapeInference, TransformerOperators) {
+  EXPECT_EQ(infer(OpType::kMatMul, {{{2, 3, 4}}, {{4, 5}}}), (Shape{{2, 3, 5}}));
+  EXPECT_EQ(infer(OpType::kMatMul, {{{2, 3, 4}}, {{2, 4, 5}}}), (Shape{{2, 3, 5}}));
+  expect_error([] { infer(OpType::kMatMul, {{{2, 3, 4}}, {{3, 4, 5}}}); },
+               "cannot multiply 2x3x4 by 3x4x5");
+  expect_error([] { infer(OpType::kSoftmax, {{{2, 3}}}, {{"axis", int64_t{0}}}); },
+               "only the last axis is supported");
+  EXPECT_EQ(infer(OpType::kLayerNormalization, {{{2, 3}}, {{3}}, {{3}}}),
+            (Shape{{2, 3}}));
+  expect_error([] { infer(OpType::kLayerNormalization, {{{2, 3}}, {{2}}}); },
+               "expected 3");
+}
+
+TEST(ShapeInference, ChecksElementTypes) {
+  expect_error([] { infer(OpType::kSoftmax, {{{2}}}, {}, DType::kInt64); },
+               "input 0 is int64, but only float32 is supported");
+  expect_error([] { infer(OpType::kAnd, {{{2}}, {{2}}}); }, "only bool is supported");
+}
+
+// Exporters write a Reshape target as "the batch size of x, then -1".
+TEST(ShapeInference, RunsTheNodesThatComputeAShape) {
+  const auto make = [] {
+    Graph g;
+    const ValueId x = input(g, "x", {{2, 3, 4}});
+    const ValueId shape = node(g, OpType::kShape, "shape", {x});
+    const ValueId batch =
+        node(g, OpType::kGather, "batch", {shape, test::int_list(g, "zero", {0})});
+    const ValueId target = node(g, OpType::kConcat, "target",
+                                {batch, test::int_list(g, "rest", {-1})});
+    g.add_output(node(g, OpType::kReshape, "y", {x, target}));
+    return g;
+  };
+  Graph g = make();
+  infer_shapes(g, evaluate_node);
+  EXPECT_EQ(g.value(g.outputs()[0]).shape, (Shape{{2, 12}}));
+  EXPECT_EQ(g.num_nodes(), 4u);  // removing them is a job for the passes
+  g = make();
+  expect_error([&g] { infer_shapes(g); }, "constant list");
+}
+
+TEST(ShapeInference, Unsqueeze) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 3}});
+  g.add_output(
+      node(g, OpType::kUnsqueeze, "y", {x, test::int_list(g, "axes", {0, -1})}));
+  infer_shapes(g);
+  EXPECT_EQ(g.value(g.outputs()[0]).shape, (Shape{{1, 2, 3, 1}}));
+}
+
 }  // namespace
 }  // namespace mrt

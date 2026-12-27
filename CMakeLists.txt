@@ -220,11 +220,13 @@ add_executable(mrt_tests
   tests/cpu/loader_test.cpp
   tests/cpu/matmul_test.cpp
   tests/cpu/memory_planner_test.cpp
+  tests/cpu/minilm_test.cpp
   tests/cpu/onnx_proto_test.cpp
   tests/cpu/passes_test.cpp
   tests/cpu/resnet18_test.cpp
   tests/cpu/shape_inference_test.cpp
-  tests/cpu/thread_pool_test.cpp)
+  tests/cpu/thread_pool_test.cpp
+  tests/cpu/transformer_kernels_test.cpp)
 if(MRT_ENABLE_CUDA)
   target_sources(mrt_tests PRIVATE tests/cuda/cuda_test.cpp)
 endif()

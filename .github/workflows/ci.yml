@@ -43,6 +43,8 @@ jobs:
           python tools/export_models.py
           python tools/onnx_shapes.py models/resnet18.onnx models/resnet18.shapes
           python tools/make_reference.py models/resnet18.onnx models/resnet18.ref
+          python tools/make_reference.py models/minilm.onnx models/minilm.ref
+          python tools/make_sentences.py models/minilm.onnx models/minilm.sentences
       - name: Configure
         run: cmake -S . -B build
       - name: Build

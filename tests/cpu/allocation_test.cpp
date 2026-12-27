@@ -14,6 +14,12 @@ namespace {
 std::atomic<int> allocations{0};
 }  // namespace
 
+// These are the same functions as the ones below. Declaring them noinline first stops
+// GCC from inlining only one of a pair, which it then reports as a mismatch.
+[[gnu::noinline]] void* operator new(std::size_t bytes);
+[[gnu::noinline]] void operator delete(void* p) noexcept;
+[[gnu::noinline]] void operator delete(void* p, std::size_t) noexcept;
+
 void* operator new(std::size_t bytes) {
   ++allocations;
   if (void* p = std::malloc(bytes)) return p;
@@ -79,7 +85,18 @@ Graph every_operator() {
       node(g, OpType::kMaxPool, "pool", {relu}, {{"kernel_shape", Ints{2, 2}}});
   const ValueId average = node(g, OpType::kGlobalAveragePool, "average", {pool});
   const ValueId flat = node(g, OpType::kFlatten, "flat", {average});
-  g.add_output(node(g, OpType::kGemm, "fc", {flat, weight(g, "fc_w", {{2, 5}})}));
+  const ValueId fc =
+      node(g, OpType::kGemm, "fc", {flat, weight(g, "fc_w", {{2, 5}})});
+  const ValueId product =
+      node(g, OpType::kMatMul, "product", {fc, weight(g, "matrix", {{5, 6}})});
+  const ValueId norm = node(g, OpType::kLayerNormalization, "norm",
+                            {product, weight(g, "scale", {{6}})});
+  const ValueId scaled =
+      node(g, OpType::kMul, "scaled", {norm, weight(g, "factor", {})});
+  const ValueId erf = node(g, OpType::kErf, "erf", {scaled});
+  const ValueId rows = node(g, OpType::kGather, "rows",
+                            {erf, test::int_list(g, "indices", {0, 0})});
+  g.add_output(node(g, OpType::kSoftmax, "softmax", {rows}));
   return g;
 }
 

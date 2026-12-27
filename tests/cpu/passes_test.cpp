@@ -382,5 +382,27 @@ TEST(BatchNormFolding, StopsAtAMergedRelu) {
   EXPECT_FALSE(apply(make_batch_norm_folding(), g));
 }
 
+
+TEST(ConstantFolding, KnowsTheShapeOfAnInput) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 3}});
+  g.add_output(node(g, OpType::kShape, "y", {x}));
+  infer_shapes(g);
+  EXPECT_TRUE(apply(make_constant_folding(evaluate_node), g));
+  EXPECT_EQ(g.num_nodes(), 0u);
+  EXPECT_EQ(g.value(g.outputs()[0]).constant, dims_as_bytes({{2, 3}}));
+}
+
+TEST(NoopRemoval, DropsACastOnlyIfTheTypeStays) {
+  for (const DType from : {DType::kBool, DType::kInt64}) {
+    Graph g;
+    const ValueId x = input(g, "x", {{2}}, from);
+    const ValueId cast = node(g, OpType::kCast, "cast", {x}, {{"to", int64_t{9}}});
+    g.add_output(node(g, OpType::kAnd, "y", {cast, cast}));
+    infer_shapes(g);
+    EXPECT_EQ(apply(make_noop_removal(), g), from == DType::kBool);
+  }
+}
+
 }  // namespace
 }  // namespace mrt

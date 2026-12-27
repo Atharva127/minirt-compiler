@@ -36,9 +36,17 @@ def main():
     random = np.random.default_rng(0)
     inputs = {}
     for value in session.get_inputs():
-        if value.type != "tensor(float)":
+        if value.type == "tensor(float)":
+            data = random.standard_normal(value.shape, dtype=np.float32)
+        elif value.type != "tensor(int64)":
             raise SystemExit(f"input {value.name} has unsupported type {value.type}")
-        inputs[value.name] = random.standard_normal(value.shape, dtype=np.float32)
+        elif "mask" in value.name:
+            # Real tokens first, then padding, as for a sentence shorter than the input.
+            data = np.ones(value.shape, dtype=np.int64)
+            data[:, value.shape[1] * 3 // 4 :] = 0
+        else:
+            data = random.integers(1000, 2000, value.shape, dtype=np.int64)
+        inputs[value.name] = data
     outputs = dict(zip(names, session.run(names, inputs)))
 
     with open(out_dir / "index.txt", "w") as index:
