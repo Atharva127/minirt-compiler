@@ -79,6 +79,8 @@ class CpuBackend : public Backend {
         return cpu::make_elementwise(g, n);
       case OpType::kMatMul:
         return cpu::make_mat_mul(g, n, version_, pool_, threads_);
+      case OpType::kSoftmax:
+        return cpu::make_softmax(g, n, pool_);
     }
     throw std::logic_error("no CPU kernel for " + to_string(n.op));
   }

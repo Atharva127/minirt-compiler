@@ -24,6 +24,7 @@ std::unique_ptr<Kernel> make_transpose(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_elementwise(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_mat_mul(const Graph& g, const Node& n, int version,
                                      ThreadPool& pool, int threads);
+std::unique_ptr<Kernel> make_softmax(const Graph& g, const Node& n, ThreadPool& pool);
 
 // The last step of a kernel whose node may have a Relu merged into it.
 class Activation {

@@ -133,6 +133,7 @@ add_library(mrt STATIC
   src/backends/cpu/max_pool.cpp
   src/backends/cpu/micro_kernel_avx2.cpp
   src/backends/cpu/relu.cpp
+  src/backends/cpu/softmax.cpp
   src/backends/cpu/transpose.cpp
   src/backends/walk.cpp
   src/ir/dot.cpp
