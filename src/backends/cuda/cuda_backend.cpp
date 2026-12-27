@@ -77,6 +77,8 @@ class CudaBackend : public Backend {
         return cuda::make_layer_norm(g, n, context_);
       case OpType::kGather:
         return cuda::make_gather(g, n, context_);
+      case OpType::kFused:
+        return cuda::make_fused(g, n, context_);
     }
     throw std::logic_error("no CUDA kernel for " + to_string(n.op));
   }

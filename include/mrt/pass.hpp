@@ -42,7 +42,8 @@ class PassManager {
 std::unique_ptr<Pass> make_constant_folding(NodeEvaluator evaluate);
 
 // Drops nodes whose output is a copy of a tensor that exists already: Identity, a
-// reshape to the same shape, a cast to the same type, and the second of two transposes that cancel out.
+// reshape to the same shape, a cast to the same type, and the second of two transposes
+// that cancel out.
 std::unique_ptr<Pass> make_noop_removal();
 
 // Drops nodes whose results are never used.

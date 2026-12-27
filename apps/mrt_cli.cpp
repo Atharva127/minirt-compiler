@@ -297,7 +297,9 @@ int main(int argc, char** argv) {
   try {
     if (args.empty()) throw UsageError("no command given");
     const std::vector<std::string> rest(args.begin() + 1, args.end());
-    if (args[0] == "inspect") return inspect({rest, {"--passes", "--dump-dot", "--dump-kernels"}});
+    if (args[0] == "inspect") {
+      return inspect({rest, {"--passes", "--dump-dot", "--dump-kernels"}});
+    }
     if (args[0] == "run") {
       return run({rest, {"--input", "--output", "--passes", "--device", "--threads",
                          "--kernels"}});

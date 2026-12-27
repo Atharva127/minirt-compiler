@@ -60,12 +60,6 @@ class Blas {
   cublasHandle_t handle_ = nullptr;
 };
 
-// What the kernels of one backend share.
-struct Context {
-  Stream stream;
-  Blas blas{stream};  // declared second, so it is destroyed before its stream
-};
-
 // Threads per block for kernels that handle one element per thread, and the number of
 // blocks that covers n elements.
 constexpr int kBlockSize = 256;

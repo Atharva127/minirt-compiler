@@ -409,7 +409,8 @@ TEST(NoopRemoval, DropsACastOnlyIfTheTypeStays) {
 Graph gelu(bool output_in_the_middle) {
   Graph g;
   const ValueId x = node(g, OpType::kAdd, "x",
-                         {input(g, "in", {{20, 300}}), weight(g, "b", {{300}}, Floats(300, 0.1f))});
+                         {input(g, "in", {{20, 300}}),
+                          weight(g, "b", {{300}}, Floats(300, 0.1f))});
   const ValueId scaled =
       node(g, OpType::kDiv, "scaled", {x, weight(g, "root", {}, {1.4142135f})});
   const ValueId erf = node(g, OpType::kErf, "erf", {scaled});

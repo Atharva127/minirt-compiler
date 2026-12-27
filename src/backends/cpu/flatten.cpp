@@ -5,8 +5,8 @@
 namespace mrt::cpu {
 namespace {
 
-// Flatten, Reshape, Unsqueeze and Identity change the shape at most, so the elements are copied
-// as they are.
+// Flatten, Reshape, Unsqueeze and Identity change the shape at most, so the elements are
+// copied as they are.
 class Flatten : public Kernel {
  public:
   void run(const std::vector<TensorRef>& in, const std::vector<TensorRef>& out) override {

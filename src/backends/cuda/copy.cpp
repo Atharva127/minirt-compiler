@@ -3,8 +3,8 @@
 namespace mrt::cuda {
 namespace {
 
-// Flatten, Reshape, Unsqueeze and Identity change the shape at most, so the elements are copied
-// as they are.
+// Flatten, Reshape, Unsqueeze and Identity change the shape at most, so the elements are
+// copied as they are.
 class Copy : public Kernel {
  public:
   explicit Copy(Context& context) : context_(context) {}

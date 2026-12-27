@@ -14,6 +14,8 @@
 #include "mrt/pass.hpp"
 #include "mrt/reference.hpp"
 
+#include "../../src/backends/cuda/generated_kernel.hpp"
+
 namespace mrt {
 namespace {
 
@@ -320,6 +322,31 @@ TEST_F(Cuda, MiniLmMatchesOnnxRuntime) {
     EXPECT_LE(r.error, 1e-4) << r.tensor;
   }
   test::check_sentences(make_cuda_backend());
+}
+
+
+// Every kind of step and of input: full size, repeated in two ways, and a constant.
+TEST_F(Cuda, FusedNodesMatchTheCpu) {
+  Graph g;
+  const ValueId a = input(g, "a", {{4, 30, 50}}), b = input(g, "b", {{30, 1}});
+  const ValueId sum = node(g, OpType::kAdd, "sum", {a, b});
+  const ValueId product = node(g, OpType::kMul, "product", {sum, input(g, "c", {{50}})});
+  const ValueId erf = node(g, OpType::kErf, "erf", {product});
+  const ValueId difference = node(g, OpType::kSub, "difference", {erf, sum});
+  const ValueId relu = node(g, OpType::kRelu, "relu", {difference});
+  g.add_output(node(g, OpType::kDiv, "y", {relu, weight(g, "d", {}, {-3})}));
+  infer_shapes(g);
+  PassManager manager;
+  manager.add(make_elementwise_fusion());
+  manager.run(g);
+  // `sum` has two users that are one node in the end, so it is part of the chain too.
+  ASSERT_EQ(g.num_nodes(), 1u);
+  expect_same(std::move(g));
+}
+
+TEST_F(Cuda, ShowsTheCodeAndTheCompilerLogOnAnError) {
+  test::expect_error([] { cuda::GeneratedKernel("int broken = missing;", "f"); },
+                     "int broken = missing;\ngenerated.cu(1): error");
 }
 
 }  // namespace

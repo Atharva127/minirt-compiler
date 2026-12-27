@@ -188,8 +188,10 @@ if(MRT_ENABLE_CUDA)
     src/backends/cuda/softmax.cu
     src/backends/cuda/layer_norm.cu
     src/backends/cuda/gather.cu
+    src/backends/cuda/fused.cpp
+    src/backends/cuda/generated_kernel.cpp
     src/backends/cuda/cuda_backend.cpp)
-  target_link_libraries(mrt PRIVATE CUDA::cudart CUDA::cublas)
+  target_link_libraries(mrt PRIVATE CUDA::cudart CUDA::cublas CUDA::nvrtc)
 else()
   # A stand-in that says the build has no CUDA backend.
   target_sources(mrt PRIVATE src/backends/cuda/no_cuda.cpp)
@@ -237,6 +239,8 @@ add_executable(mrt_tests
   tests/cpu/transformer_kernels_test.cpp)
 if(MRT_ENABLE_CUDA)
   target_sources(mrt_tests PRIVATE tests/cuda/cuda_test.cpp)
+  # The tests also use the backend's own headers, which include CUDA's.
+  target_link_libraries(mrt_tests PRIVATE CUDA::cudart CUDA::cublas)
 endif()
 # The same warnings as the library.
 target_compile_options(mrt_tests PRIVATE -Wall -Wextra)
@@ -264,7 +268,7 @@ if(MRT_BUILD_BENCH)
     GIT_TAG v1.9.4
     GIT_SHALLOW ON)
   FetchContent_MakeAvailable(benchmark)
-  add_executable(mrt_bench bench/matmul_bench.cpp)
+  add_executable(mrt_bench bench/fusion_bench.cpp bench/matmul_bench.cpp)
   target_compile_options(mrt_bench PRIVATE -Wall -Wextra)
   target_link_libraries(mrt_bench PRIVATE mrt benchmark::benchmark)
 endif()
