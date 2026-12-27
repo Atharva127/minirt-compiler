@@ -38,6 +38,8 @@ class CudaBackend : public Backend {
         return cuda::make_copy(g, n, context_);
       case OpType::kRelu:
         return cuda::make_relu(g, n, context_);
+      case OpType::kAdd:
+        return cuda::make_add(g, n, context_);
       default:
         throw std::runtime_error("no CUDA kernel for " + to_string(n.op) + " (node '" +
                                  n.name + "')");

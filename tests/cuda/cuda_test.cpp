@@ -82,5 +82,21 @@ TEST_F(Cuda, Relu) {
   }
 }
 
+
+TEST_F(Cuda, AddWithAndWithoutBroadcasting) {
+  const std::vector<std::pair<Shape, Shape>> cases = {
+      {{{3, 200}}, {{3, 200}}}, {{{3, 1}}, {{200}}}, {{{2, 1, 5}}, {{3, 1}}}, {{{7}}, {{}}}};
+  for (const auto& [a, b] : cases) {
+    for (const bool relu : {false, true}) {
+      Graph g;
+      std::unordered_map<std::string, Attr> attrs;
+      if (relu) attrs[kFusedRelu] = int64_t{1};
+      const ValueId x = input(g, "a", a), y = input(g, "b", b);
+      g.add_output(node(g, OpType::kAdd, "y", {x, y}, attrs));
+      expect_same(std::move(g));
+    }
+  }
+}
+
 }  // namespace
 }  // namespace mrt
