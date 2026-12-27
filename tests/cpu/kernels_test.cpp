@@ -21,5 +21,26 @@ TEST(Relu, ReplacesNegativeValuesWithZero) {
   EXPECT_EQ(run(g, {{-1, 0, 2, -0.5f}}), (Floats{0, 0, 2, 0}));
 }
 
+TEST(Add, SameShape) {
+  Graph g;
+  const ValueId a = input(g, "a", {{2, 2}}), b = input(g, "b", {{2, 2}});
+  g.add_output(node(g, OpType::kAdd, "y", {a, b}));
+  EXPECT_EQ(run(g, {{1, 2, 3, 4}, {10, 20, 30, 40}}), (Floats{11, 22, 33, 44}));
+}
+
+TEST(Add, BroadcastsBothInputs) {
+  Graph g;
+  const ValueId a = input(g, "a", {{2, 1}}), b = input(g, "b", {{3}});
+  g.add_output(node(g, OpType::kAdd, "y", {a, b}));  // 2x1 and 3 give 2x3
+  EXPECT_EQ(run(g, {{10, 20}, {1, 2, 3}}), (Floats{11, 12, 13, 21, 22, 23}));
+}
+
+TEST(Add, ScalarInput) {
+  Graph g;
+  const ValueId a = input(g, "a", {{3}}), b = input(g, "b", {{}});
+  g.add_output(node(g, OpType::kAdd, "y", {a, b}));
+  EXPECT_EQ(run(g, {{1, 2, 3}, {5}}), (Floats{6, 7, 8}));
+}
+
 }  // namespace
 }  // namespace mrt

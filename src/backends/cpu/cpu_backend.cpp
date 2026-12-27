@@ -34,6 +34,8 @@ class CpuBackend : public Backend {
     switch (n.op) {
       case OpType::kRelu:
         return cpu::make_relu(g, n);
+      case OpType::kAdd:
+        return cpu::make_add(g, n);
       default:
         break;
     }

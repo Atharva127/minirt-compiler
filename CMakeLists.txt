@@ -109,6 +109,7 @@ target_link_libraries(onnx_proto PUBLIC protobuf::libprotobuf)
 # The compiler and runtime as a static library, shared by the command line tool
 # and the tests.
 add_library(mrt STATIC
+  src/backends/cpu/add.cpp
   src/backends/cpu/cpu_backend.cpp
   src/backends/cpu/relu.cpp
   src/ir/dot.cpp
