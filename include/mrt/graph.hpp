@@ -40,6 +40,8 @@ enum class OpType {
   kGlobalAveragePool,
   kFlatten,
   kGemm,
+  kIdentity,
+  kReshape,
 };
 
 // The ONNX name of an operator, such as "Conv".

@@ -39,6 +39,18 @@ inline ValueId weight(Graph& g, const std::string& name, Shape shape,
   return g.add_value(std::move(v));
 }
 
+// Adds an int64 constant with one dimension.
+inline ValueId int_list(Graph& g, const std::string& name,
+                        const std::vector<int64_t>& data) {
+  Value v;
+  v.name = name;
+  v.dtype = DType::kInt64;
+  v.shape = {{static_cast<int64_t>(data.size())}};
+  v.constant.resize(data.size() * sizeof(int64_t));
+  std::memcpy(v.constant.data(), data.data(), v.constant.size());
+  return g.add_value(std::move(v));
+}
+
 // Adds a node with one output and returns that output. Both are called `name`.
 inline ValueId node(Graph& g, OpType op, const std::string& name,
                     std::vector<ValueId> inputs,

@@ -125,5 +125,26 @@ TEST(ShapeInference, NumElementsCatchesOverflow) {
   EXPECT_THROW(num_elements({{int64_t{1} << 40, int64_t{1} << 40}}), std::runtime_error);
 }
 
+
+// The shape that Reshape gives a 2x3x4 input.
+Shape reshape(const Ints& target) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 3, 4}});
+  const ValueId y = node(g, OpType::kReshape, "y", {x, test::int_list(g, "s", target)});
+  infer_shapes(g);
+  return g.value(y).shape;
+}
+
+TEST(ShapeInference, Reshape) {
+  EXPECT_EQ(reshape({6, 4}), (Shape{{6, 4}}));
+  EXPECT_EQ(reshape({0, -1}), (Shape{{2, 12}}));  // 0 keeps the 2, -1 is the rest
+  expect_error([] { reshape({5, 5}); }, "cannot reshape");
+  expect_error([] { reshape({5, -1}); }, "cannot reshape");
+  expect_error([] { reshape({-1, -1}); }, "invalid new shape");
+  expect_error([] { reshape({2, 3, 4, 0}); }, "invalid new shape");
+  // The new shape has to be known when the model loads.
+  expect_error([] { infer(OpType::kReshape, {{{2}}, {{1}}}); }, "constant list");
+}
+
 }  // namespace
 }  // namespace mrt

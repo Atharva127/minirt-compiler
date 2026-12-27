@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 
@@ -169,6 +170,36 @@ Shape gemm_shape(const Graph& g, const Node& n) {
   return out;
 }
 
+// The second input lists the new dimensions. 0 keeps the old dimension at that
+// position, and a single -1 stands for whatever is left over.
+Shape reshape_shape(const Graph& g, const Node& n) {
+  require_inputs(n, 2, 2);
+  const Value& target = g.value(n.inputs[1]);
+  if (target.dtype != DType::kInt64 || target.shape.dims.size() != 1 ||
+      target.constant.empty()) {
+    fail(n, "the new shape must be a constant list of int64");
+  }
+  if (attr_or<int64_t>(n, "allowzero", 0) != 0) fail(n, "allowzero is not supported");
+  Shape out = {Ints(target.constant.size() / sizeof(int64_t))};
+  std::memcpy(out.dims.data(), target.constant.data(), target.constant.size());
+
+  const Shape& x = input_shape(g, n, 0);
+  int64_t* unknown = nullptr;
+  for (std::size_t i = 0; i < out.dims.size(); ++i) {
+    if (out.dims[i] == 0 && i < x.dims.size()) out.dims[i] = x.dims[i];
+    if (out.dims[i] == -1 && unknown == nullptr) {
+      unknown = &out.dims[i];
+      *unknown = 1;  // leaves the product of the other dimensions unchanged
+    }
+    if (out.dims[i] < 1) fail(n, "invalid new shape");
+  }
+  if (unknown != nullptr) *unknown = num_elements(x) / num_elements(out);
+  if (num_elements(out) != num_elements(x)) {
+    fail(n, "cannot reshape " + to_string(x) + " to " + to_string(out));
+  }
+  return out;
+}
+
 Shape output_shape(const Graph& g, const Node& n) {
   switch (n.op) {
     case OpType::kConv:
@@ -176,6 +207,7 @@ Shape output_shape(const Graph& g, const Node& n) {
     case OpType::kBatchNormalization:
       return batch_norm_shape(g, n);
     case OpType::kRelu:
+    case OpType::kIdentity:
       require_inputs(n, 1, 1);
       return input_shape(g, n, 0);
     case OpType::kAdd:
@@ -188,6 +220,8 @@ Shape output_shape(const Graph& g, const Node& n) {
       return flatten_shape(g, n);
     case OpType::kGemm:
       return gemm_shape(g, n);
+    case OpType::kReshape:
+      return reshape_shape(g, n);
   }
   throw std::logic_error("no shape rule for this operator");
 }
@@ -198,8 +232,9 @@ void infer_shapes(Graph& g) {
   for (const NodeId id : g.topological_order()) {
     const Node& n = g.node(id);
     if (n.outputs.size() != 1) fail(n, "must have exactly one output");
-    for (const ValueId in : n.inputs) {
-      if (g.value(in).dtype != DType::kFloat32)
+    for (std::size_t i = 0; i < n.inputs.size(); ++i) {
+      if (n.op == OpType::kReshape && i == 1) continue;  // the new shape is int64
+      if (g.value(n.inputs[i]).dtype != DType::kFloat32)
         fail(n, "only float32 inputs are supported");
     }
     Value& out = g.value(n.outputs[0]);

@@ -37,6 +37,8 @@ class CpuBackend : public Backend {
       case OpType::kAdd:
         return cpu::make_add(g, n);
       case OpType::kFlatten:
+      case OpType::kIdentity:
+      case OpType::kReshape:
         return cpu::make_flatten(g, n);
       case OpType::kGlobalAveragePool:
         return cpu::make_global_average_pool(g, n);

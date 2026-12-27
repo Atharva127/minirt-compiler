@@ -132,5 +132,19 @@ TEST(Conv, EveryImageInTheBatch) {
   EXPECT_EQ(run(g, {{1, 2}}), (Floats{3, 6}));
 }
 
+
+TEST(Reshape, KeepsTheElements) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 2}});
+  g.add_output(node(g, OpType::kReshape, "y", {x, test::int_list(g, "s", {4})}));
+  EXPECT_EQ(run(g, {{1, 2, 3, 4}}), (Floats{1, 2, 3, 4}));
+}
+
+TEST(Identity, KeepsTheElements) {
+  Graph g;
+  g.add_output(node(g, OpType::kIdentity, "y", {input(g, "x", {{2}})}));
+  EXPECT_EQ(run(g, {{1, 2}}), (Floats{1, 2}));
+}
+
 }  // namespace
 }  // namespace mrt
