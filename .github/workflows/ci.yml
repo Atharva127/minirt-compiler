@@ -1,0 +1,25 @@
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ["", address, thread]
+    name: ${{ matrix.sanitize || 'plain' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install protobuf
+        run: sudo apt-get update && sudo apt-get install -y libprotobuf-dev protobuf-compiler
+      - name: Configure
+        run: cmake -S . -B build -DMRT_ENABLE_CUDA=OFF -DMRT_SANITIZE=${{ matrix.sanitize }}
+      - name: Build
+        run: cmake --build build -j4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
