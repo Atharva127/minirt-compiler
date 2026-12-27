@@ -38,6 +38,8 @@ class CpuBackend : public Backend {
         return cpu::make_add(g, n);
       case OpType::kFlatten:
         return cpu::make_flatten(g, n);
+      case OpType::kGlobalAveragePool:
+        return cpu::make_global_average_pool(g, n);
       default:
         break;
     }

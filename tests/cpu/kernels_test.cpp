@@ -48,5 +48,11 @@ TEST(Flatten, KeepsTheElements) {
   EXPECT_EQ(run(g, {{1, 2, 3, 4}}), (Floats{1, 2, 3, 4}));
 }
 
+TEST(GlobalAveragePool, AveragesEachChannel) {
+  Graph g;
+  g.add_output(node(g, OpType::kGlobalAveragePool, "y", {input(g, "x", {{1, 2, 2, 2}})}));
+  EXPECT_EQ(run(g, {{1, 2, 3, 6, 10, 10, 10, 14}}), (Floats{3, 11}));
+}
+
 }  // namespace
 }  // namespace mrt
