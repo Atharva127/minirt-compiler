@@ -146,5 +146,16 @@ TEST(ShapeInference, Reshape) {
   expect_error([] { infer(OpType::kReshape, {{{2}}, {{1}}}); }, "constant list");
 }
 
+
+TEST(ShapeInference, Transpose) {
+  EXPECT_EQ(infer(OpType::kTranspose, {{{2, 3, 4}}}), (Shape{{4, 3, 2}}));
+  EXPECT_EQ(infer(OpType::kTranspose, {{{2, 3, 4}}}, {{"perm", Ints{1, 2, 0}}}),
+            (Shape{{3, 4, 2}}));
+  for (const Ints& bad : {Ints{0, 1}, Ints{0, 1, 1}, Ints{0, 1, 3}}) {
+    expect_error([&] { infer(OpType::kTranspose, {{{2, 3, 4}}}, {{"perm", bad}}); },
+                 "perm");
+  }
+}
+
 }  // namespace
 }  // namespace mrt

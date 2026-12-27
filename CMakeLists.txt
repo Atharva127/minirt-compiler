@@ -118,6 +118,7 @@ add_library(mrt STATIC
   src/backends/cpu/global_average_pool.cpp
   src/backends/cpu/max_pool.cpp
   src/backends/cpu/relu.cpp
+  src/backends/cpu/transpose.cpp
   src/ir/dot.cpp
   src/ir/graph.cpp
   src/ir/shape.cpp

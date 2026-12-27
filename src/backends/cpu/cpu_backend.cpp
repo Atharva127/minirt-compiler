@@ -50,6 +50,8 @@ class CpuBackend : public Backend {
         return cpu::make_gemm(g, n);
       case OpType::kConv:
         return cpu::make_conv(g, n);
+      case OpType::kTranspose:
+        return cpu::make_transpose(g, n);
     }
     throw std::logic_error("no CPU kernel for " + to_string(n.op));
   }

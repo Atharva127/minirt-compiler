@@ -19,6 +19,7 @@ constexpr OpName kOpNames[] = {
     {OpType::kMaxPool, "MaxPool"}, {OpType::kGlobalAveragePool, "GlobalAveragePool"},
     {OpType::kFlatten, "Flatten"}, {OpType::kGemm, "Gemm"},
     {OpType::kIdentity, "Identity"}, {OpType::kReshape, "Reshape"},
+    {OpType::kTranspose, "Transpose"},
 };
 
 template <typename T>

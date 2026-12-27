@@ -146,5 +146,20 @@ TEST(Identity, KeepsTheElements) {
   EXPECT_EQ(run(g, {{1, 2}}), (Floats{1, 2}));
 }
 
+
+TEST(Transpose, SwapsRowsAndColumns) {
+  Graph g;
+  g.add_output(node(g, OpType::kTranspose, "y", {input(g, "x", {{2, 3}})}));
+  EXPECT_EQ(run(g, {{1, 2, 3, 4, 5, 6}}), (Floats{1, 4, 2, 5, 3, 6}));
+}
+
+TEST(Transpose, FollowsPerm) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 1, 3}});
+  // Output [i][j][k] is input [k][i][j], so the shape is 1x3x2.
+  g.add_output(node(g, OpType::kTranspose, "y", {x}, {{"perm", Ints{1, 2, 0}}}));
+  EXPECT_EQ(run(g, {{1, 2, 3, 4, 5, 6}}), (Floats{1, 4, 2, 5, 3, 6}));
+}
+
 }  // namespace
 }  // namespace mrt

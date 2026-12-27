@@ -15,6 +15,7 @@ std::unique_ptr<Kernel> make_max_pool(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_batch_norm(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_gemm(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_conv(const Graph& g, const Node& n);
+std::unique_ptr<Kernel> make_transpose(const Graph& g, const Node& n);
 
 // The elements of a float tensor.
 inline float* floats(const TensorRef& t) { return static_cast<float*>(t.data); }

@@ -42,6 +42,7 @@ enum class OpType {
   kGemm,
   kIdentity,
   kReshape,
+  kTranspose,
 };
 
 // The ONNX name of an operator, such as "Conv".
@@ -69,6 +70,10 @@ T attr_or(const Node& node, const std::string& key, T fallback) {
   }
   return *value;
 }
+
+// The dimension order of a Transpose node: output dimension i is input dimension
+// perm[i]. Throws if the node's own list is not an order of `rank` dimensions.
+std::vector<int64_t> transpose_perm(const Node& node, std::size_t rank);
 
 class Graph {
  public:

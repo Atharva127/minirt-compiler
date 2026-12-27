@@ -200,6 +200,14 @@ Shape reshape_shape(const Graph& g, const Node& n) {
   return out;
 }
 
+Shape transpose_shape(const Graph& g, const Node& n) {
+  require_inputs(n, 1, 1);
+  const Ints& x = input_shape(g, n, 0).dims;
+  Shape out;
+  for (const int64_t axis : transpose_perm(n, x.size())) out.dims.push_back(x[axis]);
+  return out;
+}
+
 Shape output_shape(const Graph& g, const Node& n) {
   switch (n.op) {
     case OpType::kConv:
@@ -222,11 +230,24 @@ Shape output_shape(const Graph& g, const Node& n) {
       return gemm_shape(g, n);
     case OpType::kReshape:
       return reshape_shape(g, n);
+    case OpType::kTranspose:
+      return transpose_shape(g, n);
   }
   throw std::logic_error("no shape rule for this operator");
 }
 
 }  // namespace
+
+std::vector<int64_t> transpose_perm(const Node& node, std::size_t rank) {
+  Ints reversed;  // the order that ONNX uses when the node has no perm
+  for (std::size_t i = rank; i-- > 0;) reversed.push_back(static_cast<int64_t>(i));
+  const Ints perm = attr_or(node, "perm", reversed);
+  // is_permutation: the same numbers, each exactly once, in any order.
+  if (!std::is_permutation(perm.begin(), perm.end(), reversed.begin(), reversed.end())) {
+    fail(node, "invalid attribute 'perm'");
+  }
+  return perm;
+}
 
 void infer_shapes(Graph& g) {
   for (const NodeId id : g.topological_order()) {
