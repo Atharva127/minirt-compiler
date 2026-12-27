@@ -144,5 +144,24 @@ TEST_F(Cuda, GlobalAveragePool) {
   expect_same(std::move(g));
 }
 
+
+TEST_F(Cuda, Gemm) {
+  for (int variant = 0; variant < 16; ++variant) {
+    const bool trans_a = variant & 1, trans_b = variant & 2;
+    std::unordered_map<std::string, Attr> attrs = {{"transA", int64_t{trans_a}},
+                                                   {"transB", int64_t{trans_b}},
+                                                   {"alpha", 0.5f},
+                                                   {"beta", 2.0f}};
+    if (variant & 4) attrs[kFusedRelu] = int64_t{1};
+    Graph g;
+    const ValueId a = input(g, "a", trans_a ? Shape{{30, 5}} : Shape{{5, 30}});
+    const ValueId b = input(g, "b", trans_b ? Shape{{70, 30}} : Shape{{30, 70}});
+    std::vector<ValueId> inputs = {a, b};
+    if (variant & 8) inputs.push_back(weight(g, "c", {{70}}, random_floats({{70}})));
+    g.add_output(node(g, OpType::kGemm, "y", inputs, attrs));
+    expect_same(std::move(g));
+  }
+}
+
 }  // namespace
 }  // namespace mrt
