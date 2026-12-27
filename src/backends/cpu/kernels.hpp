@@ -11,6 +11,7 @@ std::unique_ptr<Kernel> make_relu(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_add(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_flatten(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_global_average_pool(const Graph& g, const Node& n);
+std::unique_ptr<Kernel> make_max_pool(const Graph& g, const Node& n);
 
 // The elements of a float tensor.
 inline float* floats(const TensorRef& t) { return static_cast<float*>(t.data); }

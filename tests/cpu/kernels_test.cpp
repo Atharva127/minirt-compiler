@@ -54,5 +54,24 @@ TEST(GlobalAveragePool, AveragesEachChannel) {
   EXPECT_EQ(run(g, {{1, 2, 3, 6, 10, 10, 10, 14}}), (Floats{3, 11}));
 }
 
+TEST(MaxPool, PaddingNeverWins) {
+  Graph g;
+  const ValueId x = input(g, "x", {{1, 1, 2, 3}});
+  g.add_output(node(g, OpType::kMaxPool, "y", {x},
+                    {{"kernel_shape", Ints{2, 2}},
+                     {"strides", Ints{1, 2}},
+                     {"pads", Ints{1, 0, 0, 1}}}));
+  // The input is negative, so a padding value of zero would show up in the result.
+  EXPECT_EQ(run(g, {{-1, -2, -3, -4, -5, -6}}), (Floats{-1, -3, -1, -3}));
+}
+
+TEST(MaxPool, Dilation) {
+  Graph g;
+  const ValueId x = input(g, "x", {{1, 1, 1, 4}});
+  g.add_output(node(g, OpType::kMaxPool, "y", {x},
+                    {{"kernel_shape", Ints{1, 2}}, {"dilations", Ints{1, 2}}}));
+  EXPECT_EQ(run(g, {{1, 9, 3, 4}}), (Floats{3, 9}));
+}
+
 }  // namespace
 }  // namespace mrt
