@@ -116,6 +116,7 @@ add_library(mrt STATIC
   src/backends/cpu/flatten.cpp
   src/backends/cpu/gemm.cpp
   src/backends/cpu/global_average_pool.cpp
+  src/backends/cpu/matmul.cpp
   src/backends/cpu/max_pool.cpp
   src/backends/cpu/relu.cpp
   src/backends/cpu/transpose.cpp
@@ -173,6 +174,7 @@ add_executable(mrt_tests
   tests/cpu/graph_test.cpp
   tests/cpu/kernels_test.cpp
   tests/cpu/loader_test.cpp
+  tests/cpu/matmul_test.cpp
   tests/cpu/memory_planner_test.cpp
   tests/cpu/onnx_proto_test.cpp
   tests/cpu/passes_test.cpp
