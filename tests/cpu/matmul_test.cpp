@@ -14,8 +14,12 @@ namespace {
 
 using Floats = std::vector<float>;
 
-class Matmul : public testing::TestWithParam<int> {};  // the parameter is the version
-INSTANTIATE_TEST_SUITE_P(Versions, Matmul, testing::Values(1, 2, 3));
+class Matmul : public testing::TestWithParam<int> {  // the parameter is the version
+  void SetUp() override {
+    if (GetParam() == 4 && !has_avx2()) GTEST_SKIP() << "this CPU has no AVX2";
+  }
+};
+INSTANTIATE_TEST_SUITE_P(Versions, Matmul, testing::Values(1, 2, 3, 4));
 
 Floats random_floats(std::size_t count) {
   static std::mt19937 random(1);

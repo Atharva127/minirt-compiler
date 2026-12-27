@@ -30,12 +30,17 @@ using MicroKernel = void (*)(int64_t k, const float* a, const float* b, float* c
 
 void micro_kernel_scalar(int64_t k, const float* a, const float* b, float* c,
                          int64_t ldc);
+void micro_kernel_avx2(int64_t k, const float* a, const float* b, float* c, int64_t ldc);
+
+// Whether this CPU can run micro_kernel_avx2.
+bool has_avx2();
 
 // C = A * B, where A is m x k, B is k x n and C is m x n. The rows of C are `ldc`
 // floats apart, and floats between them are left alone. Versions:
 //   1  three simple loops
 //   2  loop order changed, so that memory is read in sequence
 //   3  cache blocking and packing, around a 6 x 16 micro-kernel in plain C++
+//   4  the same with an AVX2 micro-kernel, which needs has_avx2()
 // `scratch` must have room for matmul_scratch_floats(...) floats.
 void matmul(int version, int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b,
             float* c, int64_t ldc, float* scratch);

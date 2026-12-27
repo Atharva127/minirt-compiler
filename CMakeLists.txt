@@ -121,6 +121,7 @@ add_library(mrt STATIC
   src/backends/cpu/global_average_pool.cpp
   src/backends/cpu/matmul.cpp
   src/backends/cpu/max_pool.cpp
+  src/backends/cpu/micro_kernel_avx2.cpp
   src/backends/cpu/relu.cpp
   src/backends/cpu/transpose.cpp
   src/ir/dot.cpp
@@ -145,6 +146,10 @@ add_library(mrt STATIC
 target_include_directories(mrt PUBLIC include)
 # Turn on warnings. PRIVATE keeps them to our own code.
 target_compile_options(mrt PRIVATE -Wall -Wextra)
+# Let this one file use AVX2 and fused multiply-add. The rest of the program must still
+# start on a CPU without them, so that it can check first.
+set_source_files_properties(src/backends/cpu/micro_kernel_avx2.cpp
+  PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma")
 # PRIVATE: only the loader sees the ONNX classes. The headers never mention them.
 target_link_libraries(mrt PRIVATE onnx_proto Threads::Threads)
 

@@ -119,6 +119,10 @@ void matmul_packed(int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b
 
 }  // namespace
 
+bool has_avx2() {
+  return __builtin_cpu_supports("avx2") && __builtin_cpu_supports("fma");
+}
+
 void micro_kernel_scalar(int64_t k, const float* a, const float* b, float* c,
                          int64_t ldc) {
   // Add up in local memory first. C is then read and written once, not k times.
@@ -144,6 +148,8 @@ void matmul(int version, int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMa
       return matmul_v2(m, n, k, a, b, c, ldc);
     case 3:
       return matmul_packed(m, n, k, a, b, c, ldc, scratch, micro_kernel_scalar);
+    case 4:
+      return matmul_packed(m, n, k, a, b, c, ldc, scratch, micro_kernel_avx2);
   }
   throw std::invalid_argument("no such matmul version");
 }
