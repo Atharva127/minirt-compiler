@@ -176,5 +176,27 @@ TEST(NoopRemoval, DropsTransposesOnlyIfTheyCancel) {
   EXPECT_FALSE(transposes_cancel({1, 2, 0}, {1, 2, 0}));
 }
 
+
+TEST(DeadCodeRemoval, DropsAWholeUnusedChain) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2}});
+  const ValueId a = node(g, OpType::kRelu, "a", {x});
+  node(g, OpType::kAdd, "b", {a, a});
+  g.add_output(node(g, OpType::kRelu, "y", {x}));
+  EXPECT_TRUE(apply(make_dead_code_removal(), g));
+  EXPECT_EQ(g.num_nodes(), 1u);
+}
+
+TEST(DeadCodeRemoval, KeepsAnOutputInTheMiddleOfTheGraph) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2}});
+  const ValueId a = node(g, OpType::kRelu, "a", {x});
+  node(g, OpType::kRelu, "unused", {a});
+  g.add_output(a);
+  EXPECT_TRUE(apply(make_dead_code_removal(), g));
+  EXPECT_EQ(g.num_nodes(), 1u);  // `a` has no users left, but it is an output
+  EXPECT_FALSE(apply(make_dead_code_removal(), g));
+}
+
 }  // namespace
 }  // namespace mrt

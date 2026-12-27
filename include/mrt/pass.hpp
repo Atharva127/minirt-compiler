@@ -49,4 +49,7 @@ std::unique_ptr<Pass> make_constant_folding(NodeEvaluator evaluate);
 // reshape to the same shape, and the second of two transposes that cancel out.
 std::unique_ptr<Pass> make_noop_removal();
 
+// Drops nodes whose results are never used.
+std::unique_ptr<Pass> make_dead_code_removal();
+
 }  // namespace mrt
