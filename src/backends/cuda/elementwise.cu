@@ -52,8 +52,12 @@ struct Cast {
   }
 };
 
+// __grid_constant__ lets all threads read `inputs` where CUDA puts the arguments. Without
+// it, every thread first copies them to memory of its own, because Strides looks up array
+// elements by index. That made these kernels many times slower.
 template <typename F, typename Out, typename... In>
-__global__ void elementwise(Out* y, int n, F f, Input<In>... inputs) {
+__global__ void elementwise(Out* y, int n, F f,
+                            const __grid_constant__ Input<In>... inputs) {
   const int i = blockIdx.x * blockDim.x + threadIdx.x;
   if (i < n) y[i] = f(inputs.at(i)...);
 }

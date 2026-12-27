@@ -4,7 +4,9 @@
 namespace mrt::cuda {
 namespace {
 
-__global__ void transpose(const float* x, float* y, int n, Strides strides) {
+// See elementwise.cu for __grid_constant__.
+__global__ void transpose(const float* x, float* y, int n,
+                          const __grid_constant__ Strides strides) {
   const int i = blockIdx.x * blockDim.x + threadIdx.x;
   if (i < n) y[i] = x[strides.position(i)];
 }
