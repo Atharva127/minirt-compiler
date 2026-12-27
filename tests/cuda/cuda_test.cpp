@@ -108,5 +108,19 @@ TEST_F(Cuda, Transpose) {
   }
 }
 
+
+TEST_F(Cuda, BatchNormalization) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 3, 10, 11}});
+  std::vector<ValueId> inputs = {x};
+  for (const char* name : {"gamma", "beta", "mean", "var"}) {
+    Floats data = random_floats({{3}});
+    for (float& v : data) v = std::abs(v);  // a variance is never negative
+    inputs.push_back(weight(g, name, {{3}}, data));
+  }
+  g.add_output(node(g, OpType::kBatchNormalization, "y", inputs, {{"epsilon", 0.01f}}));
+  expect_same(std::move(g));
+}
+
 }  // namespace
 }  // namespace mrt
