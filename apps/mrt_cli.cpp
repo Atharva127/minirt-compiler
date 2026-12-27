@@ -32,13 +32,14 @@ constexpr const char* kUsage =
     "       mrt run     MODEL.onnx --input FILE [--input FILE ...] [--output FILE]\n"
     "                    [--passes LIST]\n"
     "       mrt compare MODEL.onnx --reference DIR [--tolerance 1e-4] [--passes LIST]\n"
-    "       mrt bench   MODEL.onnx [--iters 100] [--passes LIST]\n"
+    "       mrt bench   MODEL.onnx [--iters 100] [--passes LIST] [--csv FILE]\n"
     "\n"
     "Input and output files hold raw tensor data. compare reads a folder made by\n"
     "tools/make_reference.py and reports the first tensor that differs.\n"
     "\n"
     "LIST is all (the default), none, or names separated by commas. A list that starts\n"
     "with a minus sign, such as -batch-norm-folding, means all except those.\n"
+    "bench --csv adds a line with every measurement to a file.\n"
     "\n"
     "run, compare and bench also take --device cpu or cuda (default cpu). For the CPU,\n"
     "--threads N sets the threads (default 1), and --kernels V picks an older version of\n"
@@ -247,11 +248,42 @@ void fill(std::vector<std::byte>& tensor, T value) {
   }
 }
 
+// Runs `code` and returns how many milliseconds it took.
+template <typename Code>
+double milliseconds(Code code) {
+  const auto start = std::chrono::steady_clock::now();
+  code();
+  const std::chrono::duration<double, std::milli> time =
+      std::chrono::steady_clock::now() - start;
+  return time.count();
+}
+
 int bench(const Arguments& args) {
-  using Clock = std::chrono::steady_clock;
   const int iters = std::stoi(args.get("--iters", "100"));
   if (iters < 1) throw UsageError("--iters must be at least 1");
-  mrt::Executable exe(load(args), make_backend(args));
+
+  // What happens once, before the first run.
+  mrt::Graph graph;
+  const double load_ms = milliseconds([&] {
+    graph = mrt::load_onnx(args.model);
+    mrt::infer_shapes(graph, mrt::evaluate_node);
+  });
+  const double passes_ms = milliseconds(
+      [&] { choose_passes(args.get("--passes", "all")).run(graph); });
+  std::size_t planned_bytes = 0, weight_bytes = 0;
+  const double planning_ms = milliseconds([&] {
+    planned_bytes = mrt::plan_memory(mrt::find_lifetimes(graph).lives).arena_bytes;
+  });
+  for (std::size_t i = 0; i < graph.num_values(); ++i) {
+    weight_bytes += graph.value(static_cast<mrt::ValueId>(i)).constant.size();
+  }
+  // Starting CUDA takes a while and has nothing to do with the model.
+  std::unique_ptr<mrt::Backend> backend = make_backend(args);
+  std::unique_ptr<mrt::Executable> exe_ptr;
+  const double prepare_ms = milliseconds([&] {
+    exe_ptr = std::make_unique<mrt::Executable>(std::move(graph), std::move(backend));
+  });
+  mrt::Executable& exe = *exe_ptr;
   const mrt::Graph& g = exe.graph();
 
   // The values do not matter for the time, as long as they are ordinary numbers.
@@ -277,16 +309,31 @@ int bench(const Arguments& args) {
   constexpr int kWarmup = 10;
   std::vector<double> times;
   for (int i = 0; i < kWarmup + iters; ++i) {
-    const Clock::time_point start = Clock::now();
-    exe.run(inputs, outputs);
-    const std::chrono::duration<double, std::milli> time = Clock::now() - start;
-    if (i >= kWarmup) times.push_back(time.count());
+    const double time = milliseconds([&] { exe.run(inputs, outputs); });
+    if (i >= kWarmup) times.push_back(time);
   }
   std::sort(times.begin(), times.end());
   std::cout << std::fixed << std::setprecision(2) << "median " << times[iters / 2]
             << " ms, 95th percentile " << times[iters * 95 / 100] << " ms, " << iters
             << " runs\narena with temporary buffers: " << exe.arena_bytes() / kMiB
             << " MiB\n";
+
+  const std::string csv_file = args.get("--csv", "");
+  if (!csv_file.empty()) {
+    const bool is_new = !std::ifstream(csv_file);
+    std::ofstream file(csv_file, std::ios::app);
+    if (is_new) {
+      file << "model,device,threads,kernels,passes,iters,median_ms,p95_ms,load_ms,"
+              "passes_ms,planning_ms,prepare_ms,weights_mib,planned_mib,arena_mib\n";
+    }
+    file << args.model << "," << args.get("--device", "cpu") << ","
+         << args.get("--threads", "1") << "," << args.get("--kernels", "0") << ",\""
+         << args.get("--passes", "all") << "\"," << iters << "," << times[iters / 2]
+         << "," << times[iters * 95 / 100] << "," << load_ms << "," << passes_ms << ","
+         << planning_ms << "," << prepare_ms << "," << weight_bytes / kMiB << ","
+         << planned_bytes / kMiB << "," << exe.arena_bytes() / kMiB << "\n";
+    if (!file.flush()) throw std::runtime_error("cannot write " + csv_file);
+  }
   return 0;
 }
 
@@ -309,7 +356,8 @@ int main(int argc, char** argv) {
                              "--threads", "--kernels"}});
     }
     if (args[0] == "bench") {
-      return bench({rest, {"--iters", "--passes", "--device", "--threads", "--kernels"}});
+      return bench({rest, {"--iters", "--csv", "--passes", "--device", "--threads",
+                           "--kernels"}});
     }
     throw UsageError("unknown command '" + args[0] + "'");
   } catch (const UsageError& error) {
