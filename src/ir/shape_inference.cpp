@@ -365,6 +365,8 @@ Shape output_shape(const Graph& g, const Node& n, const NodeEvaluator& evaluate)
       return broadcast_shape(g, n, 2);
     case OpType::kWhere:
       return broadcast_shape(g, n, 3);
+    case OpType::kFused:
+      return broadcast_shape(g, n, n.inputs.size());
     case OpType::kMaxPool:
       return max_pool_shape(g, n);
     case OpType::kGlobalAveragePool:

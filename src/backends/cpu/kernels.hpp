@@ -22,6 +22,8 @@ std::unique_ptr<Kernel> make_conv_im2col(const Graph& g, const Node& n, int vers
 std::unique_ptr<Kernel> make_transpose(const Graph& g, const Node& n);
 // Add, Sub, Mul, Div, Erf, And, Equal, GreaterOrEqual, Where, Expand and Cast.
 std::unique_ptr<Kernel> make_elementwise(const Graph& g, const Node& n);
+std::unique_ptr<Kernel> make_fused(const Graph& g, const Node& n, ThreadPool& pool,
+                                   int threads);
 std::unique_ptr<Kernel> make_mat_mul(const Graph& g, const Node& n, int version,
                                      ThreadPool& pool, int threads);
 std::unique_ptr<Kernel> make_softmax(const Graph& g, const Node& n, ThreadPool& pool);

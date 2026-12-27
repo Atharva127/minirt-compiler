@@ -58,9 +58,14 @@ std::unique_ptr<Pass> make_batch_norm_folding();
 // result before writing it to memory.
 std::unique_ptr<Pass> make_activation_fusion();
 
+// Merges chains of simple math, such as Div, Erf and Mul, into one node. Its kernel
+// computes the whole chain element by element, without storing the results in between.
+std::unique_ptr<Pass> make_elementwise_fusion();
+
 // Every pass above, in the order to run them. Removing nodes comes first, so that the
 // fusions see which values really have one user. Batch norm goes before activations,
-// because it cannot be folded into a convolution that already has a Relu.
+// because it cannot be folded into a convolution that already has a Relu. Elementwise
+// fusion takes what is left.
 std::vector<std::unique_ptr<Pass>> make_all_passes(NodeEvaluator evaluate);
 
 }  // namespace mrt

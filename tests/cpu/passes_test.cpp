@@ -404,5 +404,76 @@ TEST(NoopRemoval, DropsACastOnlyIfTheTypeStays) {
   }
 }
 
+
+// GELU, the activation of MiniLM: x * (erf(x / 1.41) + 1) * 0.5, after adding a bias.
+Graph gelu(bool output_in_the_middle) {
+  Graph g;
+  const ValueId x = node(g, OpType::kAdd, "x",
+                         {input(g, "in", {{20, 300}}), weight(g, "b", {{300}}, Floats(300, 0.1f))});
+  const ValueId scaled =
+      node(g, OpType::kDiv, "scaled", {x, weight(g, "root", {}, {1.4142135f})});
+  const ValueId erf = node(g, OpType::kErf, "erf", {scaled});
+  const ValueId sum = node(g, OpType::kAdd, "sum", {erf, weight(g, "one", {}, {1})});
+  const ValueId product = node(g, OpType::kMul, "product", {x, sum});
+  g.add_output(
+      node(g, OpType::kMul, "y", {product, weight(g, "half", {{1}}, {0.5f})}));
+  if (output_in_the_middle) g.add_output(erf);
+  infer_shapes(g);
+  return g;
+}
+
+TEST(ElementwiseFusion, MergesGeluAndGivesTheSameResult) {
+  Graph g = gelu(false);
+  Floats x(20 * 300);
+  for (std::size_t i = 0; i < x.size(); ++i) x[i] = i * 0.001f - 3;
+  const Floats want = test::run(g, {x});
+  EXPECT_TRUE(apply(make_elementwise_fusion(), g));
+  ASSERT_EQ(g.num_nodes(), 1u);
+  // x is read by two nodes, but both are in the chain, so it can go in as well.
+  EXPECT_EQ(fused_steps(g.node(g.node_ids()[0])).size(), 6u);
+  for (const int threads : {1, 3}) {
+    Executable exe(g, make_cpu_backend({0, threads}));
+    EXPECT_EQ(test::run(exe, {x}), want);
+  }
+}
+
+TEST(ElementwiseFusion, KeepsAGraphOutputInTheMiddle) {
+  Graph g = gelu(true);
+  EXPECT_TRUE(apply(make_elementwise_fusion(), g));
+  // Div and Erf give the extra output. Neither can take in x, which both nodes and the
+  // rest of the chain need.
+  EXPECT_EQ(g.num_nodes(), 3u);
+  EXPECT_EQ(g.value(g.outputs()[1]).name, "erf");
+}
+
+TEST(ElementwiseFusion, StopsWhereAnotherNodeNeedsTheValue) {
+  Graph g;
+  const ValueId x = input(g, "x", {{4}});
+  const ValueId erf = node(g, OpType::kErf, "erf", {x});
+  g.add_output(node(g, OpType::kMul, "a", {erf, x}));
+  g.add_output(node(g, OpType::kSoftmax, "b", {erf}));
+  infer_shapes(g);
+  EXPECT_FALSE(apply(make_elementwise_fusion(), g));
+}
+
+// Merging these would compute each erf three times.
+TEST(ElementwiseFusion, StopsWhereAValueIsRepeated) {
+  Graph g;
+  const ValueId erf = node(g, OpType::kErf, "erf", {input(g, "x", {{4}})});
+  g.add_output(node(g, OpType::kAdd, "y", {input(g, "z", {{3, 4}}), erf}));
+  infer_shapes(g);
+  EXPECT_FALSE(apply(make_elementwise_fusion(), g));
+}
+
+TEST(ElementwiseFusion, LeavesAnAddWithAMergedRelu) {
+  Graph g;
+  const ValueId x = input(g, "x", {{4}});
+  const ValueId sum =
+      node(g, OpType::kAdd, "sum", {x, x}, {{kFusedRelu, int64_t{1}}});
+  g.add_output(node(g, OpType::kErf, "y", {sum}));
+  infer_shapes(g);
+  EXPECT_FALSE(apply(make_elementwise_fusion(), g));
+}
+
 }  // namespace
 }  // namespace mrt

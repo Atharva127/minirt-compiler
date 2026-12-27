@@ -127,6 +127,7 @@ add_library(mrt STATIC
   src/backends/cpu/cpu_backend.cpp
   src/backends/cpu/elementwise.cpp
   src/backends/cpu/flatten.cpp
+  src/backends/cpu/fused.cpp
   src/backends/cpu/gather.cpp
   src/backends/cpu/gemm.cpp
   src/backends/cpu/global_average_pool.cpp
@@ -151,6 +152,7 @@ add_library(mrt STATIC
   src/passes/common_subexpression_removal.cpp
   src/passes/batch_norm_folding.cpp
   src/passes/activation_fusion.cpp
+  src/passes/elementwise_fusion.cpp
   src/passes/pass_manager.cpp
   src/passes/rewrite.cpp
   src/planner/liveness.cpp

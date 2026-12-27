@@ -28,7 +28,7 @@ constexpr OpName kOpNames[] = {
     {OpType::kEqual, "Equal"},     {OpType::kGreaterOrEqual, "GreaterOrEqual"},
     {OpType::kExpand, "Expand"},   {OpType::kWhere, "Where"},
     {OpType::kConcat, "Concat"},   {OpType::kUnsqueeze, "Unsqueeze"},
-    {OpType::kShape, "Shape"},
+    {OpType::kShape, "Shape"},     {OpType::kFused, "Fused"},
 };
 
 template <typename T>
@@ -47,9 +47,30 @@ std::string to_string(OpType op) {
 
 std::optional<OpType> op_from_string(const std::string& name) {
   for (const OpName& entry : kOpNames) {
-    if (name == entry.name) return entry.op;
+    if (name == entry.name && entry.op != OpType::kFused) return entry.op;
   }
   return std::nullopt;
+}
+
+// The steps are stored as a list of numbers, three for each step.
+constexpr const char* kSteps = "steps";
+
+std::vector<FusedStep> fused_steps(const Node& node) {
+  const auto numbers = attr_or(node, kSteps, std::vector<int64_t>{});
+  std::vector<FusedStep> steps;
+  for (std::size_t i = 0; i + 2 < numbers.size(); i += 3) {
+    steps.push_back({static_cast<OpType>(numbers[i]), static_cast<int>(numbers[i + 1]),
+                     static_cast<int>(numbers[i + 2])});
+  }
+  return steps;
+}
+
+void set_fused_steps(Node& node, const std::vector<FusedStep>& steps) {
+  std::vector<int64_t> numbers;
+  for (const FusedStep& step : steps) {
+    numbers.insert(numbers.end(), {static_cast<int64_t>(step.op), step.a, step.b});
+  }
+  node.attrs[kSteps] = numbers;
 }
 
 ValueId Graph::add_value(Value v) {

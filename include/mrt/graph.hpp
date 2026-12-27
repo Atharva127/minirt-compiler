@@ -67,11 +67,12 @@ enum class OpType {
   kConcat,
   kUnsqueeze,
   kShape,
+  kFused,  // several elementwise operators in one node, see FusedStep
 };
 
 // The ONNX name of an operator, such as "Conv".
 std::string to_string(OpType op);
-// The reverse. Empty if MiniRT does not support the operator.
+// The reverse. Empty if ONNX does not have the operator or MiniRT does not support it.
 std::optional<OpType> op_from_string(const std::string& name);
 
 struct Node {
@@ -101,6 +102,16 @@ std::vector<int64_t> transpose_perm(const Node& node, std::size_t rank);
 
 // The attribute that marks a Conv, Gemm or Add which also applies a Relu to its result.
 constexpr const char* kFusedRelu = "fused_relu";
+
+// One operator inside a kFused node. `a` and `b` say what it works on. If a node has 3
+// inputs, 0 to 2 are those inputs, 3 is the result of the first step, and so on. `b` is
+// -1 for an operator with one input. The last step gives the output of the node.
+struct FusedStep {
+  OpType op;
+  int a, b;
+};
+std::vector<FusedStep> fused_steps(const Node& node);
+void set_fused_steps(Node& node, const std::vector<FusedStep>& steps);
 
 class Graph {
  public:

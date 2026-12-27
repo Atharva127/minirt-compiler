@@ -47,6 +47,7 @@ std::vector<std::unique_ptr<Pass>> make_all_passes(NodeEvaluator evaluate) {
   passes.push_back(make_common_subexpression_removal());
   passes.push_back(make_batch_norm_folding());
   passes.push_back(make_activation_fusion());
+  passes.push_back(make_elementwise_fusion());
   return passes;
 }
 
