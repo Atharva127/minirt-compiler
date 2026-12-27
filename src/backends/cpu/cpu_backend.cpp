@@ -42,6 +42,8 @@ class CpuBackend : public Backend {
         return cpu::make_global_average_pool(g, n);
       case OpType::kMaxPool:
         return cpu::make_max_pool(g, n);
+      case OpType::kBatchNormalization:
+        return cpu::make_batch_norm(g, n);
       default:
         break;
     }

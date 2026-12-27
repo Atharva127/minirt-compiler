@@ -73,5 +73,17 @@ TEST(MaxPool, Dilation) {
   EXPECT_EQ(run(g, {{1, 9, 3, 4}}), (Floats{3, 9}));
 }
 
+TEST(BatchNormalization, NormalizesEachChannel) {
+  Graph g;
+  const ValueId x = input(g, "x", {{1, 2, 1, 2}});
+  g.add_output(
+      node(g, OpType::kBatchNormalization, "y",
+           {x, weight(g, "gamma", {{2}}, {2, 1}), weight(g, "beta", {{2}}, {1, 0}),
+            weight(g, "mean", {{2}}, {3, 0}), weight(g, "var", {{2}}, {3, 0})},
+           {{"epsilon", 1.0f}}));
+  // Channel 0: (x - 3) * 2 / sqrt(3 + 1) + 1. Channel 1: x / sqrt(0 + 1).
+  EXPECT_EQ(run(g, {{3, 5, 7, 8}}), (Floats{1, 3, 7, 8}));
+}
+
 }  // namespace
 }  // namespace mrt
