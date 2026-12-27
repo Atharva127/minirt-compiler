@@ -62,4 +62,9 @@ std::unique_ptr<Pass> make_batch_norm_folding();
 // result before writing it to memory.
 std::unique_ptr<Pass> make_activation_fusion();
 
+// Every pass above, in the order to run them. Removing nodes comes first, so that the
+// fusions see which values really have one user. Batch norm goes before activations,
+// because it cannot be folded into a convolution that already has a Relu.
+std::vector<std::unique_ptr<Pass>> make_all_passes(NodeEvaluator evaluate);
+
 }  // namespace mrt

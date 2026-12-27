@@ -9,3 +9,4 @@ tiled CUDA matrix multiply.
 | M0 | Project spec | Build system, CI, model export | Operator counts of the exported models |
 | M1 | | Graph, loader, shape inference, `mrt inspect` | Shapes of ResNet-18 against ONNX shape inference |
 | M2 | | CPU kernels, `Executable`, `mrt run`, `mrt compare` | Every intermediate tensor of ResNet-18 against ONNX Runtime |
+| M3 | | `PassManager`, passes 1 to 6, Identity, Reshape, Transpose | A test where each pass applies and one where it must not. ResNet-18 has 69, 49 and 32 nodes, and still matches ONNX Runtime |

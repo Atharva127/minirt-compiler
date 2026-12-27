@@ -8,24 +8,31 @@
 #include <iostream>
 #include <map>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "mrt/executable.hpp"
 #include "mrt/graph.hpp"
 #include "mrt/loader.hpp"
+#include "mrt/pass.hpp"
 #include "mrt/reference.hpp"
 
 namespace {
 
 constexpr const char* kUsage =
-    "usage: mrt inspect MODEL.onnx [--dump-dot FILE]\n"
+    "usage: mrt inspect MODEL.onnx [--passes LIST] [--dump-dot FILE]\n"
     "       mrt run     MODEL.onnx --input FILE [--input FILE ...] [--output FILE]\n"
-    "       mrt compare MODEL.onnx --reference DIR [--tolerance 1e-4]\n"
+    "                    [--passes LIST]\n"
+    "       mrt compare MODEL.onnx --reference DIR [--tolerance 1e-4] [--passes LIST]\n"
     "\n"
     "Input and output files hold raw tensor data. compare reads a folder made by\n"
-    "tools/make_reference.py and reports the first tensor that differs.\n";
+    "tools/make_reference.py and reports the first tensor that differs.\n"
+    "\n"
+    "LIST is all (the default), none, or names separated by commas. A list that starts\n"
+    "with a minus sign, such as -batch-norm-folding, means all except those.\n";
 
 // A mistake in how the tool was called, as opposed to a problem with the model.
 struct UsageError : std::runtime_error {
@@ -61,14 +68,44 @@ struct Arguments {
   }
 };
 
-mrt::Graph load(const Arguments& args) {
+// The passes that a --passes LIST asks for.
+mrt::PassManager choose_passes(const std::string& list) {
+  const bool all = list == "all";
+  const bool except = list.rfind("-", 0) == 0;
+  std::set<std::string> names;
+  if (!all && list != "none") {
+    std::istringstream stream(except ? list.substr(1) : list);
+    for (std::string name; std::getline(stream, name, ',');) names.insert(name);
+  }
+  mrt::PassManager manager;
+  for (auto& pass : mrt::make_all_passes(mrt::evaluate_node)) {
+    const bool listed = names.erase(pass->name()) > 0;
+    if (all || listed != except) manager.add(std::move(pass));
+  }
+  if (!names.empty()) throw UsageError("unknown pass '" + *names.begin() + "'");
+  return manager;
+}
+
+// Loads the model and runs the passes chosen with --passes.
+mrt::Graph load(const Arguments& args, bool log_passes = false) {
   mrt::Graph g = mrt::load_onnx(args.model);
   mrt::infer_shapes(g);
+
+  const std::vector<mrt::PassResult> results =
+      choose_passes(args.get("--passes", "all")).run(g);
+  if (log_passes) {
+    for (const mrt::PassResult& r : results) {
+      std::cout << "pass   " << std::left << std::setw(30) << r.name << std::right
+                << std::setw(4) << r.nodes_before << " -> " << std::setw(4) << std::left
+                << r.nodes_after << std::right << " nodes  " << std::fixed
+                << std::setprecision(2) << r.milliseconds << " ms\n";
+    }
+  }
   return g;
 }
 
 int inspect(const Arguments& args) {
-  const mrt::Graph g = load(args);
+  const mrt::Graph g = load(args, true);
 
   for (const mrt::ValueId id : g.inputs())
     std::cout << "input  " << describe(g.value(id)) << "\n";
@@ -174,9 +211,11 @@ int main(int argc, char** argv) {
   try {
     if (args.empty()) throw UsageError("no command given");
     const std::vector<std::string> rest(args.begin() + 1, args.end());
-    if (args[0] == "inspect") return inspect({rest, {"--dump-dot"}});
-    if (args[0] == "run") return run({rest, {"--input", "--output"}});
-    if (args[0] == "compare") return compare({rest, {"--reference", "--tolerance"}});
+    if (args[0] == "inspect") return inspect({rest, {"--passes", "--dump-dot"}});
+    if (args[0] == "run") return run({rest, {"--input", "--output", "--passes"}});
+    if (args[0] == "compare") {
+      return compare({rest, {"--reference", "--tolerance", "--passes"}});
+    }
     throw UsageError("unknown command '" + args[0] + "'");
   } catch (const UsageError& error) {
     std::cerr << "mrt: " << error.what() << "\n" << kUsage;

@@ -39,4 +39,15 @@ std::vector<PassResult> PassManager::run(Graph& g) {
   return results;
 }
 
+std::vector<std::unique_ptr<Pass>> make_all_passes(NodeEvaluator evaluate) {
+  std::vector<std::unique_ptr<Pass>> passes;
+  passes.push_back(make_constant_folding(std::move(evaluate)));
+  passes.push_back(make_noop_removal());
+  passes.push_back(make_dead_code_removal());
+  passes.push_back(make_common_subexpression_removal());
+  passes.push_back(make_batch_norm_folding());
+  passes.push_back(make_activation_fusion());
+  return passes;
+}
+
 }  // namespace mrt

@@ -12,6 +12,7 @@
 
 #include "mrt/graph.hpp"
 #include "mrt/loader.hpp"
+#include "mrt/pass.hpp"
 #include "mrt/reference.hpp"
 
 namespace mrt {
@@ -48,6 +49,24 @@ TEST(ResNet18, EveryTensorMatchesOnnxRuntime) {
   Executable exe(std::move(g), make_cpu_backend());
   const std::vector<Comparison> results = compare_with_reference(exe, kReference);
   EXPECT_EQ(results.size(), 69u);
+  for (const Comparison& r : results) EXPECT_LE(r.error, 1e-4) << r.tensor;
+}
+
+TEST(ResNet18, PassesGiveTheExpectedNodeCountsAndTheSameResults) {
+  if (!std::ifstream(kReference + "/index.txt")) GTEST_SKIP() << "no reference results";
+  Graph g = load_onnx(kModel);
+  infer_shapes(g);
+  EXPECT_EQ(g.num_nodes(), 69u);
+  PassManager manager;
+  for (auto& pass : make_all_passes(evaluate_node)) manager.add(std::move(pass));
+  std::map<std::string, std::size_t> nodes_after;
+  for (const PassResult& r : manager.run(g)) nodes_after[r.name] = r.nodes_after;
+  EXPECT_EQ(nodes_after["batch-norm-folding"], 49u);
+  EXPECT_EQ(nodes_after["activation-fusion"], 32u);
+
+  Executable exe(std::move(g), make_cpu_backend());
+  const std::vector<Comparison> results = compare_with_reference(exe, kReference);
+  EXPECT_EQ(results.size(), 32u);
   for (const Comparison& r : results) EXPECT_LE(r.error, 1e-4) << r.tensor;
 }
 
