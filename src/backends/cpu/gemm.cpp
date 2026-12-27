@@ -28,7 +28,7 @@ class Gemm : public Kernel {
     const float* c = in.size() == 3 ? floats(in[2]) : nullptr;
     float* y = floats(out[0]);
     matmul(version_, rows_, cols_, depth_, matrix(in[0], trans_a_),
-           matrix(in[1], trans_b_), y, cols_, scratch_, pool_);
+           matrix(in[1], trans_b_), y, cols_, scratch_, &pool_);
     for (int64_t i = 0; i < rows_; ++i) {
       for (int64_t j = 0; j < cols_; ++j, ++y) {
         *y = activation_(alpha_ * *y + (c != nullptr ? beta_ * c[j] : 0.0f));

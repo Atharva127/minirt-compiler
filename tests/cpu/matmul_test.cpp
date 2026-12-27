@@ -29,7 +29,8 @@ std::string setup_name(const testing::TestParamInfo<Setup>& info) {
   return "v" + std::to_string(info.param.version) + "_threads" +
          std::to_string(info.param.threads);
 }
-INSTANTIATE_TEST_SUITE_P(Versions, Matmul, testing::Values(Setup{1, 1}, Setup{2, 1}, Setup{3, 1},
+INSTANTIATE_TEST_SUITE_P(Versions, Matmul,
+                         testing::Values(Setup{1, 1}, Setup{2, 1}, Setup{3, 1},
                                          Setup{4, 1}, Setup{3, 3}, Setup{4, 3}),
                          setup_name);
 
@@ -48,7 +49,7 @@ Floats multiply(Setup setup, int64_t m, int64_t n, int64_t k, ConstMatrix a,
   // Exactly as large as promised, so the address sanitizer sees any overrun.
   Floats scratch(matmul_scratch_floats(setup.version, m, n, k));
   ThreadPool pool(setup.threads);
-  matmul(setup.version, m, n, k, a, b, c.data(), n + 3, scratch.data(), pool);
+  matmul(setup.version, m, n, k, a, b, c.data(), n + 3, scratch.data(), &pool);
   return c;
 }
 

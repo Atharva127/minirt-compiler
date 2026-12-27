@@ -96,13 +96,24 @@ void multiply_packed(int64_t rows, int64_t cols, int64_t k, const float* packed_
   }
 }
 
+// Runs a loop on the pool, or right here if there is none.
+template <typename Loop>
+void share(ThreadPool* pool, int64_t n, int64_t grain, const Loop& loop) {
+  // std::ref, because a std::function would copy a large lambda to the heap.
+  if (pool != nullptr) {
+    pool->parallel_for(n, grain, std::ref(loop));
+  } else {
+    loop(0, n);
+  }
+}
+
 // Fewer multiplications than this finish sooner on one thread than it takes to wake
 // another one.
 constexpr int64_t kMinWork = 100000;
 
 void matmul_packed(int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b,
                    float* c, int64_t ldc, float* scratch, MicroKernel kernel,
-                   ThreadPool& pool) {
+                   ThreadPool* pool) {
   for (int64_t i = 0; i < m; ++i) std::fill(c + i * ldc, c + i * ldc + n, 0.0f);
 
   float* packed_b = scratch;
@@ -120,9 +131,8 @@ void matmul_packed(int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b
         pack_b(depth, last - first, {&b.at(p, j + first), b.row_step, b.col_step},
                packed_b + first * depth);
       };
-      // std::ref, because a std::function would copy this lambda to the heap.
-      pool.parallel_for(round_up(cols, kMicroCols) / kMicroCols,
-                        1 + kMinWork / (kMicroCols * depth), std::ref(pack_strips));
+      share(pool, round_up(cols, kMicroCols) / kMicroCols,
+            1 + kMinWork / (kMicroCols * depth), pack_strips);
 
       // Threads share out the strips of A. Each one packs its strips and computes the
       // rows of C that belong to them, so no two threads write to the same place.
@@ -136,9 +146,8 @@ void matmul_packed(int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b
                           kernel);
         }
       };
-      pool.parallel_for(round_up(m, kMicroRows) / kMicroRows,
-                        1 + kMinWork / (kMicroRows * cols * depth),
-                        std::ref(multiply_strips));
+      share(pool, round_up(m, kMicroRows) / kMicroRows,
+            1 + kMinWork / (kMicroRows * cols * depth), multiply_strips);
     }
   }
 }
@@ -166,7 +175,7 @@ void micro_kernel_scalar(int64_t k, const float* a, const float* b, float* c,
 }
 
 void matmul(int version, int64_t m, int64_t n, int64_t k, ConstMatrix a, ConstMatrix b,
-            float* c, int64_t ldc, float* scratch, ThreadPool& pool) {
+            float* c, int64_t ldc, float* scratch, ThreadPool* pool) {
   switch (version) {
     case 1:
       return matmul_v1(m, n, k, a, b, c, ldc);

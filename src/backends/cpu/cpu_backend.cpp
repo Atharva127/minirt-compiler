@@ -16,6 +16,7 @@ class CpuBackend : public Backend {
  public:
   explicit CpuBackend(CpuOptions options)
       : version_(options.version != 0 ? options.version : cpu::has_avx2() ? 4 : 3),
+        threads_(options.threads),
         pool_(options.threads) {
     if (version_ < 1 || version_ > 4) {
       throw std::invalid_argument("the CPU kernels have versions 1 to 4");
@@ -62,7 +63,7 @@ class CpuBackend : public Backend {
         return cpu::make_gemm(g, n, version_, pool_);
       case OpType::kConv:
         if (version_ == 1) return cpu::make_conv_direct(g, n);
-        return cpu::make_conv_im2col(g, n, version_, pool_);
+        return cpu::make_conv_im2col(g, n, version_, pool_, threads_);
       case OpType::kTranspose:
         return cpu::make_transpose(g, n);
     }
@@ -70,7 +71,7 @@ class CpuBackend : public Backend {
   }
 
  private:
-  int version_;
+  int version_, threads_;
   ThreadPool pool_;
 };
 

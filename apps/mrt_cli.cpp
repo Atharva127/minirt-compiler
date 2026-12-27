@@ -1,6 +1,7 @@
 // The mrt command line tool.
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <exception>
 #include <fstream>
@@ -28,12 +29,16 @@ constexpr const char* kUsage =
     "       mrt run     MODEL.onnx --input FILE [--input FILE ...] [--output FILE]\n"
     "                    [--passes LIST]\n"
     "       mrt compare MODEL.onnx --reference DIR [--tolerance 1e-4] [--passes LIST]\n"
+    "       mrt bench   MODEL.onnx [--iters 100] [--passes LIST]\n"
     "\n"
     "Input and output files hold raw tensor data. compare reads a folder made by\n"
     "tools/make_reference.py and reports the first tensor that differs.\n"
     "\n"
     "LIST is all (the default), none, or names separated by commas. A list that starts\n"
-    "with a minus sign, such as -batch-norm-folding, means all except those.\n";
+    "with a minus sign, such as -batch-norm-folding, means all except those.\n"
+    "\n"
+    "run, compare and bench also take --threads N (default 1) and --kernels V, which\n"
+    "picks an older version of the CPU kernels, from 1 to 4 (default: the fastest).\n";
 
 constexpr double kMiB = 1024.0 * 1024.0;
 
@@ -107,6 +112,10 @@ mrt::Graph load(const Arguments& args, bool log_passes = false) {
   return g;
 }
 
+mrt::CpuOptions cpu_options(const Arguments& args) {
+  return {std::stoi(args.get("--kernels", "0")), std::stoi(args.get("--threads", "1"))};
+}
+
 int inspect(const Arguments& args) {
   const mrt::Graph g = load(args, true);
 
@@ -151,7 +160,7 @@ int inspect(const Arguments& args) {
 }
 
 int run(const Arguments& args) {
-  mrt::Executable exe(load(args), mrt::make_cpu_backend());
+  mrt::Executable exe(load(args), mrt::make_cpu_backend(cpu_options(args)));
   const mrt::Graph& g = exe.graph();
 
   if (args.options.count("--input") != g.inputs().size()) {
@@ -198,7 +207,7 @@ int compare(const Arguments& args) {
   if (reference.empty()) throw UsageError("no --reference given");
   const double tolerance = std::stod(args.get("--tolerance", "1e-4"));
 
-  mrt::Executable exe(load(args), mrt::make_cpu_backend());
+  mrt::Executable exe(load(args), mrt::make_cpu_backend(cpu_options(args)));
   double largest = 0;
   const std::vector<mrt::Comparison> results =
       mrt::compare_with_reference(exe, reference);
@@ -215,6 +224,43 @@ int compare(const Arguments& args) {
   return 0;
 }
 
+int bench(const Arguments& args) {
+  using Clock = std::chrono::steady_clock;
+  const int iters = std::stoi(args.get("--iters", "100"));
+  if (iters < 1) throw UsageError("--iters must be at least 1");
+  mrt::Executable exe(load(args), mrt::make_cpu_backend(cpu_options(args)));
+  const mrt::Graph& g = exe.graph();
+
+  // The values do not matter for the time, as long as they are ordinary numbers.
+  std::vector<std::vector<float>> input_data;
+  std::vector<std::vector<char>> output_data;
+  std::vector<const void*> inputs;
+  std::vector<void*> outputs;
+  for (const mrt::ValueId id : g.inputs()) {
+    input_data.emplace_back(mrt::value_bytes(g.value(id)) / sizeof(float), 0.5f);
+    inputs.push_back(input_data.back().data());
+  }
+  for (const mrt::ValueId id : g.outputs()) {
+    output_data.emplace_back(mrt::value_bytes(g.value(id)));
+    outputs.push_back(output_data.back().data());
+  }
+
+  constexpr int kWarmup = 10;
+  std::vector<double> times;
+  for (int i = 0; i < kWarmup + iters; ++i) {
+    const Clock::time_point start = Clock::now();
+    exe.run(inputs, outputs);
+    const std::chrono::duration<double, std::milli> time = Clock::now() - start;
+    if (i >= kWarmup) times.push_back(time.count());
+  }
+  std::sort(times.begin(), times.end());
+  std::cout << std::fixed << std::setprecision(2) << "median " << times[iters / 2]
+            << " ms, 95th percentile " << times[iters * 95 / 100] << " ms, " << iters
+            << " runs\narena with temporary buffers: " << exe.arena_bytes() / kMiB
+            << " MiB\n";
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -223,9 +269,15 @@ int main(int argc, char** argv) {
     if (args.empty()) throw UsageError("no command given");
     const std::vector<std::string> rest(args.begin() + 1, args.end());
     if (args[0] == "inspect") return inspect({rest, {"--passes", "--dump-dot"}});
-    if (args[0] == "run") return run({rest, {"--input", "--output", "--passes"}});
+    if (args[0] == "run") {
+      return run({rest, {"--input", "--output", "--passes", "--threads", "--kernels"}});
+    }
     if (args[0] == "compare") {
-      return compare({rest, {"--reference", "--tolerance", "--passes"}});
+      return compare({rest, {"--reference", "--tolerance", "--passes", "--threads",
+                             "--kernels"}});
+    }
+    if (args[0] == "bench") {
+      return bench({rest, {"--iters", "--passes", "--threads", "--kernels"}});
     }
     throw UsageError("unknown command '" + args[0] + "'");
   } catch (const UsageError& error) {

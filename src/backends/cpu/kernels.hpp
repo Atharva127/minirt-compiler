@@ -19,7 +19,7 @@ std::unique_ptr<Kernel> make_gemm(const Graph& g, const Node& n, int version,
                                   ThreadPool& pool);
 std::unique_ptr<Kernel> make_conv_direct(const Graph& g, const Node& n);
 std::unique_ptr<Kernel> make_conv_im2col(const Graph& g, const Node& n, int version,
-                                         ThreadPool& pool);
+                                         ThreadPool& pool, int threads);
 std::unique_ptr<Kernel> make_transpose(const Graph& g, const Node& n);
 
 // The last step of a kernel whose node may have a Relu merged into it.

@@ -37,6 +37,8 @@ endif()
 
 # An ON/OFF switch. OFF by default, so machines without a GPU (CI) can build.
 option(MRT_ENABLE_CUDA "Build the CUDA backend" OFF)
+# Off by default, because Google Benchmark takes a while to download and build.
+option(MRT_BUILD_BENCH "Build the benchmarks" OFF)
 # A text setting, empty by default.
 set(MRT_SANITIZE "" CACHE STRING "Sanitizer: empty, address or thread")
 
@@ -205,3 +207,19 @@ target_link_libraries(mrt_tests PRIVATE mrt onnx_proto GTest::gtest_main)
 include(GoogleTest)
 # Run mrt_tests once after building to list its tests, and give each to ctest.
 gtest_discover_tests(mrt_tests)
+
+# ---- Benchmarks ----
+
+if(MRT_BUILD_BENCH)
+  # Leave out Google Benchmark's own tests.
+  set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(
+    benchmark
+    GIT_REPOSITORY https://github.com/google/benchmark.git
+    GIT_TAG v1.9.4
+    GIT_SHALLOW ON)
+  FetchContent_MakeAvailable(benchmark)
+  add_executable(mrt_bench bench/matmul_bench.cpp)
+  target_compile_options(mrt_bench PRIVATE -Wall -Wextra)
+  target_link_libraries(mrt_bench PRIVATE mrt benchmark::benchmark)
+endif()
