@@ -171,6 +171,7 @@ if(MRT_ENABLE_CUDA)
     src/backends/cuda/transpose.cu
     src/backends/cuda/batch_norm.cu
     src/backends/cuda/max_pool.cu
+    src/backends/cuda/global_average_pool.cu
     src/backends/cuda/cuda_backend.cpp)
   target_link_libraries(mrt PRIVATE CUDA::cudart CUDA::cublas)
 else()

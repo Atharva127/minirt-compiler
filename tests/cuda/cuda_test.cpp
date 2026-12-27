@@ -137,5 +137,12 @@ TEST_F(Cuda, MaxPool) {
   }
 }
 
+
+TEST_F(Cuda, GlobalAveragePool) {
+  Graph g;
+  g.add_output(node(g, OpType::kGlobalAveragePool, "y", {input(g, "x", {{2, 300, 7, 7}})}));
+  expect_same(std::move(g));
+}
+
 }  // namespace
 }  // namespace mrt
