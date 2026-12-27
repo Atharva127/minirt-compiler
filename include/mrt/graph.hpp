@@ -1,0 +1,114 @@
+// The intermediate representation: a graph of operators (nodes) connected by
+// tensors (values). It knows nothing about ONNX files, CPUs or GPUs.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <variant>
+#include <vector>
+
+#include "mrt/shape.hpp"
+
+namespace mrt {
+
+// Nodes and values refer to each other by id, which is a position in the graph's
+// storage. Unlike a pointer, an id stays valid when that storage grows.
+using ValueId = int32_t;
+using NodeId = int32_t;
+
+struct Value {
+  std::string name;
+  DType dtype = DType::kFloat32;
+  Shape shape;
+  std::vector<std::byte> constant;  // empty unless this is a weight or folded constant
+  NodeId producer = -1;             // -1 for graph inputs and constants
+  std::vector<NodeId> users;        // one entry per use, so Add(x, x) is listed twice
+};
+
+using Attr = std::variant<int64_t, float, std::string, std::vector<int64_t>>;
+
+enum class OpType {
+  kConv,
+  kBatchNormalization,
+  kRelu,
+  kAdd,
+  kMaxPool,
+  kGlobalAveragePool,
+  kFlatten,
+  kGemm,
+};
+
+// The ONNX name of an operator, such as "Conv".
+std::string to_string(OpType op);
+// The reverse. Empty if MiniRT does not support the operator.
+std::optional<OpType> op_from_string(const std::string& name);
+
+struct Node {
+  OpType op;
+  std::string name;
+  std::vector<ValueId> inputs, outputs;
+  std::unordered_map<std::string, Attr> attrs;
+};
+
+// Reads attribute `key`, or returns `fallback` if the node does not have it.
+// Throws if the attribute is there but holds a different type.
+template <typename T>
+T attr_or(const Node& node, const std::string& key, T fallback) {
+  const auto it = node.attrs.find(key);
+  if (it == node.attrs.end()) return fallback;
+  const T* value = std::get_if<T>(&it->second);
+  if (value == nullptr) {
+    throw std::runtime_error("node '" + node.name + "': attribute '" + key +
+                             "' has the wrong type");
+  }
+  return *value;
+}
+
+class Graph {
+ public:
+  // The graph owns the links, so any producer or users already in `v` are dropped.
+  ValueId add_value(Value v);
+  // Links the node to its values. Throws if an output already has a source.
+  NodeId add_node(Node n);
+  void add_input(ValueId id);
+  void add_output(ValueId id);
+
+  // Everything that read `from`, including the graph's outputs, now reads `to`.
+  void replace_all_uses(ValueId from, ValueId to);
+  void erase_node(NodeId id);  // throws if an output is still used
+
+  // Every node after the nodes it depends on. Throws on a cycle. Among nodes that
+  // are ready at the same time the lowest id goes first, so the order is repeatable.
+  std::vector<NodeId> topological_order() const;
+  void verify() const;  // checks every link; run after each pass
+
+  // Both throw on an id that does not exist or was erased. The non-const versions
+  // are for passes, which must leave the links consistent. verify() checks that.
+  const Value& value(ValueId id) const;
+  Value& value(ValueId id);
+  const Node& node(NodeId id) const;
+  Node& node(NodeId id);
+
+  const std::vector<ValueId>& inputs() const { return inputs_; }
+  const std::vector<ValueId>& outputs() const { return outputs_; }
+  bool is_input(ValueId id) const;
+  bool is_output(ValueId id) const;
+
+  std::size_t num_values() const { return values_.size(); }
+  std::size_t num_nodes() const;         // not counting erased nodes
+  std::vector<NodeId> node_ids() const;  // not counting erased nodes
+
+ private:
+  std::vector<Value> values_;
+  std::vector<std::optional<Node>> nodes_;  // an erased node leaves an empty slot
+  std::vector<ValueId> inputs_, outputs_;
+};
+
+// The graph in Graphviz format, for `dot -Tsvg`.
+std::string to_dot(const Graph& g);
+
+}  // namespace mrt

@@ -104,6 +104,30 @@ target_include_directories(onnx_proto SYSTEM PUBLIC ${proto_dir})
 # The generated code calls the protobuf library. PUBLIC passes that on too.
 target_link_libraries(onnx_proto PUBLIC protobuf::libprotobuf)
 
+# ---- MiniRT itself ----
+
+# The compiler and runtime as a static library, shared by the command line tool
+# and the tests.
+add_library(mrt STATIC
+  src/ir/dot.cpp
+  src/ir/graph.cpp
+  src/ir/shape.cpp
+  src/ir/shape_inference.cpp
+  src/loader/onnx_loader.cpp)
+# PUBLIC: code that links to mrt can also write #include "mrt/graph.hpp".
+target_include_directories(mrt PUBLIC include)
+# Turn on warnings. PRIVATE keeps them to our own code.
+target_compile_options(mrt PRIVATE -Wall -Wextra)
+# PRIVATE: only the loader sees the ONNX classes. The headers never mention them.
+target_link_libraries(mrt PRIVATE onnx_proto)
+
+# The command line tool. The target cannot be called mrt, because the library is,
+# so OUTPUT_NAME sets the name of the program: build/mrt.
+add_executable(mrt_cli apps/mrt_cli.cpp)
+set_target_properties(mrt_cli PROPERTIES OUTPUT_NAME mrt)
+target_compile_options(mrt_cli PRIVATE -Wall -Wextra)
+target_link_libraries(mrt_cli PRIVATE mrt)
+
 # ---- Tests ----
 
 # Load the module that downloads a dependency during the configure step.
@@ -121,12 +145,21 @@ FetchContent_MakeAvailable(googletest)
 enable_testing()
 
 # Build one program that holds all the CPU tests.
-add_executable(mrt_tests tests/cpu/onnx_proto_test.cpp)
-# Turn on warnings. PRIVATE keeps them to our own code.
+add_executable(mrt_tests
+  tests/cpu/graph_test.cpp
+  tests/cpu/loader_test.cpp
+  tests/cpu/onnx_proto_test.cpp
+  tests/cpu/resnet18_test.cpp
+  tests/cpu/shape_inference_test.cpp)
+# The same warnings as the library.
 target_compile_options(mrt_tests PRIVATE -Wall -Wextra)
-# Link the ONNX classes and GoogleTest. gtest_main supplies main(), so the test
-# files only contain tests.
-target_link_libraries(mrt_tests PRIVATE onnx_proto GTest::gtest_main)
+# Tell the tests where the exported models are. This defines a macro, as if every
+# test file began with #define MRT_MODEL_DIR "/path/to/repo/models".
+target_compile_definitions(mrt_tests PRIVATE
+  MRT_MODEL_DIR="${CMAKE_CURRENT_SOURCE_DIR}/models")
+# Link MiniRT, the ONNX classes and GoogleTest. gtest_main supplies main(), so the
+# test files only contain tests.
+target_link_libraries(mrt_tests PRIVATE mrt onnx_proto GTest::gtest_main)
 
 # Load the module that defines gtest_discover_tests.
 include(GoogleTest)
