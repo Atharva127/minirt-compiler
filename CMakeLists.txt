@@ -115,6 +115,7 @@ add_library(mrt STATIC
   src/backends/cpu/add.cpp
   src/backends/cpu/batch_norm.cpp
   src/backends/cpu/conv.cpp
+  src/backends/cpu/conv_im2col.cpp
   src/backends/cpu/cpu_backend.cpp
   src/backends/cpu/flatten.cpp
   src/backends/cpu/gemm.cpp

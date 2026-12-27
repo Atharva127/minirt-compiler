@@ -75,6 +75,21 @@ TEST(ResNet18, PassesGiveTheExpectedNodeCountsAndTheSameResults) {
   for (const Comparison& r : results) EXPECT_LE(r.error, 1e-4) << r.tensor;
 }
 
+TEST(ResNet18, EveryKernelVersionMatchesOnnxRuntime) {
+  if (!std::ifstream(kReference + "/index.txt")) GTEST_SKIP() << "no reference results";
+  Graph g = load_onnx(kModel);
+  infer_shapes(g);
+  run_all_passes(g);
+  // Version 0 is the fastest that this CPU can run.
+  for (const CpuOptions& options : {CpuOptions{1, 1}, CpuOptions{2, 1}, CpuOptions{3, 1},
+                                    CpuOptions{0, 1}, CpuOptions{0, 4}}) {
+    Executable exe(g, make_cpu_backend(options));
+    for (const Comparison& r : compare_with_reference(exe, kReference)) {
+      EXPECT_LE(r.error, 1e-4) << r.tensor << ", version " << options.version;
+    }
+  }
+}
+
 // The targets in docs/SPEC.md, Milestone 4, in MiB with one decimal.
 void check_memory(const Graph& g, double one_buffer_each, double planned) {
   const Liveness live = find_lifetimes(g);

@@ -36,9 +36,9 @@ namespace {
 using Ints = std::vector<int64_t>;
 
 // Runs the graph and returns how many allocations that took.
-int allocations_in_run(Graph g) {
+int allocations_in_run(Graph g, CpuOptions options) {
   infer_shapes(g);
-  Executable exe(std::move(g), make_cpu_backend());
+  Executable exe(std::move(g), make_cpu_backend(options));
   std::vector<std::vector<std::byte>> data;
   std::vector<const void*> inputs;
   std::vector<void*> outputs;
@@ -80,7 +80,12 @@ TEST(Allocation, RunAllocatesNothing) {
   const ValueId average = node(g, OpType::kGlobalAveragePool, "average", {pool});
   const ValueId flat = node(g, OpType::kFlatten, "flat", {average});
   g.add_output(node(g, OpType::kGemm, "fc", {flat, weight(g, "fc_w", {{2, 5}})}));
-  EXPECT_EQ(allocations_in_run(std::move(g)), 0);
+  for (const int version : {0, 1, 2, 3}) {
+    for (const int threads : {1, 4}) {
+      EXPECT_EQ(allocations_in_run(g, {version, threads}), 0)
+          << "version " << version << ", " << threads << " threads";
+    }
+  }
 }
 
 }  // namespace

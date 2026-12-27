@@ -34,6 +34,9 @@ class Executable {
 
   const Graph& graph() const { return graph_; }
 
+  // Size of the block that holds all node outputs and temporary buffers.
+  std::size_t arena_bytes() const { return arena_bytes_; }
+
  private:
   // Tells unique_ptr to give memory back to the backend instead of using delete.
   struct FreeOnBackend {
@@ -57,6 +60,7 @@ class Executable {
   std::vector<Buffer> buffers_;
   std::vector<void*> data_;  // where each value lives, by ValueId; null if unused
   std::vector<Step> steps_;
+  std::size_t arena_bytes_ = 0;
 };
 
 // Bytes in a value's tensor.

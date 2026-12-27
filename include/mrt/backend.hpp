@@ -22,6 +22,12 @@ class Kernel {
   virtual ~Kernel() = default;
   virtual void run(const std::vector<TensorRef>& in,
                    const std::vector<TensorRef>& out) = 0;
+
+  // Temporary memory that run() needs. It is planned like a tensor that lives for one
+  // step, so kernels share it, and its contents are lost between runs. A kernel that
+  // asks for some gets it once, aligned like a tensor, before the first run().
+  virtual std::size_t scratch_bytes() const { return 0; }
+  virtual void set_scratch(void*) {}
 };
 
 class Backend {
@@ -37,6 +43,13 @@ class Backend {
   virtual void synchronize() = 0;  // waits until all started work is done
 };
 
-std::unique_ptr<Backend> make_cpu_backend();
+struct CpuOptions {
+  // Which matrix multiply Conv and Gemm use, see src/backends/cpu/matmul.hpp. With
+  // version 1, Conv is also a plain loop instead of a matrix multiply. 0 picks the
+  // fastest one that this CPU can run.
+  int version = 0;
+  int threads = 1;  // for versions 3 and 4
+};
+std::unique_ptr<Backend> make_cpu_backend(CpuOptions options = {});
 
 }  // namespace mrt

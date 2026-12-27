@@ -4,6 +4,7 @@
 #include <stdexcept>
 
 #include "kernels.hpp"
+#include "matmul.hpp"
 #include "mrt/backend.hpp"
 
 namespace mrt {
@@ -13,6 +14,17 @@ constexpr std::size_t kAlignment = 64;  // one cache line, enough for any AVX2 l
 
 class CpuBackend : public Backend {
  public:
+  explicit CpuBackend(CpuOptions options)
+      : version_(options.version != 0 ? options.version : cpu::has_avx2() ? 4 : 3),
+        pool_(options.threads) {
+    if (version_ < 1 || version_ > 4) {
+      throw std::invalid_argument("the CPU kernels have versions 1 to 4");
+    }
+    if (version_ == 4 && !cpu::has_avx2()) {
+      throw std::invalid_argument("this CPU has no AVX2, use version 3");
+    }
+  }
+
   void* allocate(std::size_t bytes) override {
     // aligned_alloc wants a size that is a multiple of the alignment.
     void* p = std::aligned_alloc(kAlignment,
@@ -47,18 +59,25 @@ class CpuBackend : public Backend {
       case OpType::kBatchNormalization:
         return cpu::make_batch_norm(g, n);
       case OpType::kGemm:
-        return cpu::make_gemm(g, n);
+        return cpu::make_gemm(g, n, version_, pool_);
       case OpType::kConv:
-        return cpu::make_conv(g, n);
+        if (version_ == 1) return cpu::make_conv_direct(g, n);
+        return cpu::make_conv_im2col(g, n, version_, pool_);
       case OpType::kTranspose:
         return cpu::make_transpose(g, n);
     }
     throw std::logic_error("no CPU kernel for " + to_string(n.op));
   }
+
+ private:
+  int version_;
+  ThreadPool pool_;
 };
 
 }  // namespace
 
-std::unique_ptr<Backend> make_cpu_backend() { return std::make_unique<CpuBackend>(); }
+std::unique_ptr<Backend> make_cpu_backend(CpuOptions options) {
+  return std::make_unique<CpuBackend>(options);
+}
 
 }  // namespace mrt

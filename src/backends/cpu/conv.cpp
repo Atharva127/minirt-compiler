@@ -5,8 +5,9 @@ namespace {
 
 using Ints = std::vector<int64_t>;
 
-// Each output value is the sum of a window of the input, over all input channels,
-// multiplied by one filter of the weight.
+// Version 1, without a matrix multiply. Each output value is the sum
+// of a window of the input, over all input channels, multiplied by one filter of the
+// weight.
 class Conv : public Kernel {
  public:
   explicit Conv(const Node& n)
@@ -58,7 +59,7 @@ class Conv : public Kernel {
 
 }  // namespace
 
-std::unique_ptr<Kernel> make_conv(const Graph&, const Node& n) {
+std::unique_ptr<Kernel> make_conv_direct(const Graph&, const Node& n) {
   return std::make_unique<Conv>(n);
 }
 

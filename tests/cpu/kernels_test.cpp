@@ -2,6 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
+#include <random>
+
 #include "test_util.hpp"
 
 namespace mrt {
@@ -159,6 +163,62 @@ TEST(Transpose, FollowsPerm) {
   // Output [i][j][k] is input [k][i][j], so the shape is 1x3x2.
   g.add_output(node(g, OpType::kTranspose, "y", {x}, {{"perm", Ints{1, 2, 0}}}));
   EXPECT_EQ(run(g, {{1, 2, 3, 4, 5, 6}}), (Floats{1, 4, 2, 5, 3, 6}));
+}
+
+
+TEST(Conv, EveryVersionGivesTheSameResult) {
+  std::mt19937 random(1);
+  const auto pick = [&random](int low, int high) {
+    return std::uniform_int_distribution<int64_t>(low, high)(random);
+  };
+  const auto fill = [&random](Shape shape) {
+    Floats data(num_elements(shape));
+    for (float& x : data) x = std::uniform_real_distribution<float>(-1, 1)(random);
+    return data;
+  };
+  int tested = 0;
+  while (tested < 60) {
+    // The last images are large enough to need several rounds of im2col.
+    const int size = tested < 50 ? 12 : 90;
+    const Shape x_shape = {{pick(1, 2), pick(1, 20), pick(1, size), pick(1, size)}};
+    const Shape w_shape = {{pick(1, 14), x_shape.dims[1], pick(1, 5), pick(1, 5)}};
+    std::unordered_map<std::string, Attr> attrs = {
+        {"strides", Ints{pick(1, 3), pick(1, 3)}},
+        {"dilations", Ints{pick(1, 2), pick(1, 2)}},
+        {"pads", Ints{pick(0, 6), pick(0, 6), pick(0, 6), pick(0, 6)}}};
+    if (pick(0, 1) == 1) attrs[kFusedRelu] = int64_t{1};
+
+    Graph g;
+    std::vector<ValueId> inputs = {input(g, "x", x_shape),
+                                   weight(g, "w", w_shape, fill(w_shape))};
+    if (pick(0, 1) == 1) {
+      const Shape bias = {{w_shape.dims[0]}};
+      inputs.push_back(weight(g, "b", bias, fill(bias)));
+    }
+    g.add_output(node(g, OpType::kConv, "y", inputs, attrs));
+    try {
+      infer_shapes(g);
+    } catch (const std::runtime_error&) {
+      continue;  // the window is larger than the image
+    }
+    ++tested;
+
+    const Floats x = fill(x_shape);
+    const Floats want = run(g, {x}, {1, 1});
+    for (const CpuOptions& options : {CpuOptions{2, 1}, CpuOptions{3, 1},
+                                      CpuOptions{0, 1}, CpuOptions{0, 3}}) {
+      const Floats got = run(g, {x}, options);
+      float largest = 0;
+      for (std::size_t i = 0; i < got.size(); ++i) {
+        largest = std::max(largest, std::abs(got[i] - want[i]));
+      }
+      ASSERT_LE(largest, 1e-4f) << "test " << tested << ", version " << options.version;
+    }
+  }
+}
+
+TEST(CpuBackend, RejectsVersionsThatDoNotExist) {
+  test::expect_error([] { make_cpu_backend({5, 1}); }, "versions 1 to 4");
 }
 
 }  // namespace

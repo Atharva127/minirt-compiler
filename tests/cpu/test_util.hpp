@@ -73,9 +73,10 @@ inline std::vector<float> run(Executable& exe,
   return out;
 }
 
-inline std::vector<float> run(Graph g, const std::vector<std::vector<float>>& inputs) {
+inline std::vector<float> run(Graph g, const std::vector<std::vector<float>>& inputs,
+                              CpuOptions options = {}) {
   infer_shapes(g);
-  Executable exe(std::move(g), make_cpu_backend());
+  Executable exe(std::move(g), make_cpu_backend(options));
   return run(exe, inputs);
 }
 

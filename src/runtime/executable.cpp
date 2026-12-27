@@ -19,15 +19,28 @@ Executable::Executable(Graph g, std::unique_ptr<Backend> backend)
     : graph_(std::move(g)), backend_(std::move(backend)), data_(graph_.num_values()) {
   graph_.verify();
 
-  // All node outputs share one block of memory.
+  for (const NodeId id : graph_.topological_order()) {
+    steps_.push_back({id, backend_->make_kernel(graph_, id), {}, {}});
+  }
+
+  // All node outputs share one block of memory with the kernels' temporary buffers.
   const Liveness live = find_lifetimes(graph_);
-  const MemoryPlan plan = plan_memory(live.lives);
-  verify_plan(live.lives, plan);
+  std::vector<TensorLife> lives = live.lives;
+  for (std::size_t i = 0; i < steps_.size(); ++i) {
+    const int step = static_cast<int>(i);
+    lives.push_back({steps_[i].kernel->scratch_bytes(), step, step});
+  }
+  const MemoryPlan plan = plan_memory(lives);
+  verify_plan(lives, plan);
+  arena_bytes_ = plan.arena_bytes;
   if (plan.arena_bytes > 0) {
     buffers_.push_back(allocate(plan.arena_bytes));
     auto* arena = static_cast<std::byte*>(buffers_.back().get());
     for (std::size_t i = 0; i < live.values.size(); ++i) {
       data_[live.values[i]] = arena + plan.offsets[i];
+    }
+    for (std::size_t i = 0; i < steps_.size(); ++i) {
+      steps_[i].kernel->set_scratch(arena + plan.offsets[live.values.size() + i]);
     }
   }
 
@@ -52,10 +65,9 @@ Executable::Executable(Graph g, std::unique_ptr<Backend> backend)
     }
     return result;
   };
-  for (const NodeId id : graph_.topological_order()) {
-    const Node& n = graph_.node(id);
-    steps_.push_back(
-        {id, backend_->make_kernel(graph_, id), refs(n.inputs), refs(n.outputs)});
+  for (Step& step : steps_) {
+    step.in = refs(graph_.node(step.node).inputs);
+    step.out = refs(graph_.node(step.node).outputs);
   }
   backend_->synchronize();
 }

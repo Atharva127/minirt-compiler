@@ -1,4 +1,5 @@
 #include "kernels.hpp"
+#include "matmul.hpp"
 
 namespace mrt::cpu {
 namespace {
@@ -6,46 +7,55 @@ namespace {
 // y = alpha * A * B + beta * C, where A and B may be transposed and C is optional.
 class Gemm : public Kernel {
  public:
-  explicit Gemm(const Node& n)
+  Gemm(const Graph& g, const Node& n, int version, ThreadPool& pool)
       : alpha_(attr_or(n, "alpha", 1.0f)),
         beta_(attr_or(n, "beta", 1.0f)),
         trans_a_(attr_or<int64_t>(n, "transA", 0) != 0),
         trans_b_(attr_or<int64_t>(n, "transB", 0) != 0),
-        activation_(n) {}
+        activation_(n),
+        version_(version),
+        pool_(pool),
+        rows_(g.value(n.outputs[0]).shape.dims[0]),
+        cols_(g.value(n.outputs[0]).shape.dims[1]),
+        depth_(g.value(n.inputs[0]).shape.dims[trans_a_ ? 0 : 1]) {}
+
+  std::size_t scratch_bytes() const override {
+    return matmul_scratch_floats(version_, rows_, cols_, depth_) * sizeof(float);
+  }
+  void set_scratch(void* p) override { scratch_ = static_cast<float*>(p); }
 
   void run(const std::vector<TensorRef>& in, const std::vector<TensorRef>& out) override {
-    const std::vector<int64_t>& a_dims = in[0].shape->dims;
-    const std::vector<int64_t>& b_dims = in[1].shape->dims;
-    const float* a = floats(in[0]);
-    const float* b = floats(in[1]);
     const float* c = in.size() == 3 ? floats(in[2]) : nullptr;
     float* y = floats(out[0]);
-
-    const int64_t rows = out[0].shape->dims[0], cols = out[0].shape->dims[1];
-    const int64_t depth = trans_a_ ? a_dims[0] : a_dims[1];
-    for (int64_t i = 0; i < rows; ++i) {
-      for (int64_t j = 0; j < cols; ++j) {
-        float sum = 0;
-        for (int64_t k = 0; k < depth; ++k) {
-          sum += (trans_a_ ? a[k * a_dims[1] + i] : a[i * a_dims[1] + k]) *
-                 (trans_b_ ? b[j * b_dims[1] + k] : b[k * b_dims[1] + j]);
-        }
-        y[i * cols + j] =
-            activation_(alpha_ * sum + (c != nullptr ? beta_ * c[j] : 0.0f));
+    matmul(version_, rows_, cols_, depth_, matrix(in[0], trans_a_),
+           matrix(in[1], trans_b_), y, cols_, scratch_, pool_);
+    for (int64_t i = 0; i < rows_; ++i) {
+      for (int64_t j = 0; j < cols_; ++j, ++y) {
+        *y = activation_(alpha_ * *y + (c != nullptr ? beta_ * c[j] : 0.0f));
       }
     }
   }
 
  private:
+  static ConstMatrix matrix(const TensorRef& t, bool transposed) {
+    const int64_t cols = t.shape->dims[1];
+    return transposed ? ConstMatrix{floats(t), 1, cols} : ConstMatrix{floats(t), cols, 1};
+  }
+
   float alpha_, beta_;
   bool trans_a_, trans_b_;
   Activation activation_;
+  int version_;
+  ThreadPool& pool_;
+  int64_t rows_, cols_, depth_;
+  float* scratch_ = nullptr;
 };
 
 }  // namespace
 
-std::unique_ptr<Kernel> make_gemm(const Graph&, const Node& n) {
-  return std::make_unique<Gemm>(n);
+std::unique_ptr<Kernel> make_gemm(const Graph& g, const Node& n, int version,
+                                  ThreadPool& pool) {
+  return std::make_unique<Gemm>(g, n, version, pool);
 }
 
 }  // namespace mrt::cpu
