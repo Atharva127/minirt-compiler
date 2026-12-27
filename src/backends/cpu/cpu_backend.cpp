@@ -83,6 +83,10 @@ class CpuBackend : public Backend {
         return cpu::make_softmax(g, n, pool_);
       case OpType::kLayerNormalization:
         return cpu::make_layer_norm(g, n);
+      case OpType::kGather:
+        return cpu::make_gather(g, n);
+      case OpType::kGatherElements:
+        return cpu::make_gather_elements(g, n);
     }
     throw std::logic_error("no CPU kernel for " + to_string(n.op));
   }
