@@ -1,0 +1,55 @@
+#include <stdexcept>
+
+#include "kernels.hpp"
+#include "mrt/backend.hpp"
+
+namespace mrt {
+namespace {
+
+// Everything goes on one stream, so the GPU works in the order of the steps. That is
+// what makes the memory plan safe: a tensor's memory is only written again by a step
+// that comes after its last reader.
+class CudaBackend : public Backend {
+ public:
+  void* allocate(std::size_t bytes) override {
+    void* p = nullptr;
+    cuda::check(cudaMalloc(&p, bytes), "allocating GPU memory");
+    return p;
+  }
+  void free(void* p) noexcept override { cudaFree(p); }
+  void upload(void* dst, const void* src, std::size_t bytes) override {
+    cuda::check(cudaMemcpyAsync(dst, src, bytes, cudaMemcpyHostToDevice, stream()),
+                "copying to the GPU");
+  }
+  void download(void* dst, const void* src, std::size_t bytes) override {
+    cuda::check(cudaMemcpyAsync(dst, src, bytes, cudaMemcpyDeviceToHost, stream()),
+                "copying from the GPU");
+  }
+  void synchronize() override {
+    cuda::check(cudaStreamSynchronize(stream()), "running on the GPU");
+  }
+
+  std::unique_ptr<Kernel> make_kernel(const Graph& g, NodeId id) override {
+    const Node& n = g.node(id);
+    switch (n.op) {
+      case OpType::kFlatten:
+      case OpType::kIdentity:
+      case OpType::kReshape:
+        return cuda::make_copy(g, n, context_);
+      default:
+        throw std::runtime_error("no CUDA kernel for " + to_string(n.op) + " (node '" +
+                                 n.name + "')");
+    }
+  }
+
+ private:
+  cudaStream_t stream() const { return context_.stream.get(); }
+
+  cuda::Context context_;
+};
+
+}  // namespace
+
+std::unique_ptr<Backend> make_cuda_backend() { return std::make_unique<CudaBackend>(); }
+
+}  // namespace mrt

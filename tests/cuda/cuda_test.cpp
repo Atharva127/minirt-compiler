@@ -1,0 +1,76 @@
+// The CUDA kernels against the CPU kernels.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <random>
+
+#include "../cpu/test_util.hpp"
+
+namespace mrt {
+namespace {
+
+using test::input;
+using test::node;
+using test::weight;
+
+using Floats = std::vector<float>;
+using Ints = std::vector<int64_t>;
+
+class Cuda : public testing::Test {
+ protected:
+  void SetUp() override {
+    try {
+      make_cuda_backend();
+    } catch (const std::exception& error) {
+      GTEST_SKIP() << error.what();
+    }
+  }
+
+  int64_t pick(int low, int high) {
+    return std::uniform_int_distribution<int64_t>(low, high)(random_);
+  }
+  Floats random_floats(const Shape& shape) {
+    Floats data(num_elements(shape));
+    for (float& x : data) x = std::uniform_real_distribution<float>(-1, 1)(random_);
+    return data;
+  }
+
+  // Runs the graph on random inputs, on both devices, and compares the first output.
+  void expect_same(Graph g) {
+    infer_shapes(g);
+    std::vector<Floats> inputs;
+    for (const ValueId id : g.inputs()) inputs.push_back(random_floats(g.value(id).shape));
+    const Floats want = test::run(g, inputs);
+    Executable exe(std::move(g), make_cuda_backend());
+    const Floats got = test::run(exe, inputs);
+    ASSERT_EQ(got.size(), want.size());
+    float difference = 0, largest = 0;
+    for (std::size_t i = 0; i < got.size(); ++i) {
+      difference = std::max(difference, std::abs(got[i] - want[i]));
+      largest = std::max(largest, std::abs(want[i]));
+      ASSERT_FALSE(std::isnan(got[i])) << "element " << i;
+    }
+    EXPECT_LE(difference, 1e-5f * largest);
+  }
+
+  std::mt19937 random_{1};
+};
+
+TEST_F(Cuda, CopiesInputsWeightsAndOutputs) {
+  Graph g;
+  const ValueId x = input(g, "x", {{2, 3}});
+  g.add_output(node(g, OpType::kFlatten, "a", {x}));
+  g.add_output(node(g, OpType::kIdentity, "b", {weight(g, "w", {{2}}, {7, 8})}));
+  infer_shapes(g);
+  Executable exe(std::move(g), make_cuda_backend());
+  const Floats in = {1, 2, 3, 4, 5, 6};
+  Floats a(6), b(2);
+  exe.run({in.data()}, {a.data(), b.data()});
+  EXPECT_EQ(a, in);
+  EXPECT_EQ(b, (Floats{7, 8}));
+}
+
+}  // namespace
+}  // namespace mrt

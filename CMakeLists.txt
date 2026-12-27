@@ -46,8 +46,14 @@ if(MRT_ENABLE_CUDA)
   # GPU generations to compile for: 75 is the MX450, 80 is the A100. The quotes
   # keep the semicolon, which is how CMake writes a list.
   set(CMAKE_CUDA_ARCHITECTURES "75;80" CACHE STRING "GPU architectures")
-  # Find nvcc, the CUDA compiler. There are no .cu files to give it until M6.
+  # The same C++ version for .cu files.
+  set(CMAKE_CUDA_STANDARD 17)
+  set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+  # Find nvcc, the CUDA compiler. Set the CUDACXX environment variable to its path if it
+  # is not in a standard place.
   enable_language(CUDA)
+  # Find the CUDA libraries, such as cuBLAS.
+  find_package(CUDAToolkit REQUIRED)
 endif()
 
 # ---- Sanitizers ----
@@ -148,13 +154,24 @@ add_library(mrt STATIC
 # PUBLIC: code that links to mrt can also write #include "mrt/graph.hpp".
 target_include_directories(mrt PUBLIC include)
 # Turn on warnings. PRIVATE keeps them to our own code.
-target_compile_options(mrt PRIVATE -Wall -Wextra)
+# Only for C++ files, because nvcc does not know these options.
+target_compile_options(mrt PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
 # Let this one file use AVX2 and fused multiply-add. The rest of the program must still
 # start on a CPU without them, so that it can check first.
 set_source_files_properties(src/backends/cpu/micro_kernel_avx2.cpp
   PROPERTIES COMPILE_OPTIONS "-mavx2;-mfma")
 # PRIVATE: only the loader sees the ONNX classes. The headers never mention them.
 target_link_libraries(mrt PRIVATE onnx_proto Threads::Threads)
+
+if(MRT_ENABLE_CUDA)
+  target_sources(mrt PRIVATE
+    src/backends/cuda/copy.cpp
+    src/backends/cuda/cuda_backend.cpp)
+  target_link_libraries(mrt PRIVATE CUDA::cudart CUDA::cublas)
+else()
+  # A stand-in that says the build has no CUDA backend.
+  target_sources(mrt PRIVATE src/backends/cuda/no_cuda.cpp)
+endif()
 
 # The command line tool. The target cannot be called mrt, because the library is,
 # so OUTPUT_NAME sets the name of the program: build/mrt.
@@ -193,6 +210,9 @@ add_executable(mrt_tests
   tests/cpu/resnet18_test.cpp
   tests/cpu/shape_inference_test.cpp
   tests/cpu/thread_pool_test.cpp)
+if(MRT_ENABLE_CUDA)
+  target_sources(mrt_tests PRIVATE tests/cuda/cuda_test.cpp)
+endif()
 # The same warnings as the library.
 target_compile_options(mrt_tests PRIVATE -Wall -Wextra)
 # Tell the tests where the exported models are. This defines a macro, as if every

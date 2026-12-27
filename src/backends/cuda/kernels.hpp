@@ -1,0 +1,17 @@
+// The CUDA kernels. Each function creates the kernel for one kind of node. The context
+// must outlive the kernel.
+#pragma once
+
+#include <memory>
+
+#include "cuda_util.hpp"
+#include "mrt/backend.hpp"
+
+namespace mrt::cuda {
+
+std::unique_ptr<Kernel> make_copy(const Graph& g, const Node& n, Context& context);
+
+// The elements of a float tensor, in GPU memory.
+inline float* floats(const TensorRef& t) { return static_cast<float*>(t.data); }
+
+}  // namespace mrt::cuda

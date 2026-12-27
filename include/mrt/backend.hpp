@@ -52,4 +52,7 @@ struct CpuOptions {
 };
 std::unique_ptr<Backend> make_cpu_backend(CpuOptions options = {});
 
+// Uses the first GPU. Throws if there is none, or if the build has MRT_ENABLE_CUDA off.
+std::unique_ptr<Backend> make_cuda_backend();
+
 }  // namespace mrt
