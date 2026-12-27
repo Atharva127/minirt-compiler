@@ -19,8 +19,16 @@ void* operator new(std::size_t bytes) {
   if (void* p = std::malloc(bytes)) return p;
   throw std::bad_alloc();
 }
+// The form that returns null instead of throwing. std::stable_sort, which GoogleTest
+// uses, calls it. Without this one the address sanitizer supplies its own, and then
+// reports that memory from its `new` was released by our `delete`.
+void* operator new(std::size_t bytes, const std::nothrow_t&) noexcept {
+  ++allocations;
+  return std::malloc(bytes);
+}
 void operator delete(void* p) noexcept { std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
 
 namespace mrt {
 namespace {
