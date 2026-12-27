@@ -44,6 +44,8 @@ class CpuBackend : public Backend {
         return cpu::make_max_pool(g, n);
       case OpType::kBatchNormalization:
         return cpu::make_batch_norm(g, n);
+      case OpType::kGemm:
+        return cpu::make_gemm(g, n);
       default:
         break;
     }

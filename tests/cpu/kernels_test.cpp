@@ -85,5 +85,24 @@ TEST(BatchNormalization, NormalizesEachChannel) {
   EXPECT_EQ(run(g, {{3, 5, 7, 8}}), (Floats{1, 3, 7, 8}));
 }
 
+TEST(Gemm, MultipliesAndAddsTheBias) {
+  Graph g;
+  const ValueId a = input(g, "a", {{1, 2}});
+  g.add_output(node(
+      g, OpType::kGemm, "y",
+      {a, weight(g, "b", {{2, 3}}, {1, 2, 3, 4, 5, 6}), weight(g, "c", {{3}}, {1, 1, 2})},
+      {{"alpha", 2.0f}, {"beta", 10.0f}}));
+  // [1 2] * B = [9 12 15]
+  EXPECT_EQ(run(g, {{1, 2}}), (Floats{28, 34, 50}));
+}
+
+TEST(Gemm, TransposesBothInputs) {
+  Graph g;
+  const ValueId a = input(g, "a", {{2, 1}}), b = input(g, "b", {{3, 2}});
+  g.add_output(node(g, OpType::kGemm, "y", {a, b},
+                    {{"transA", int64_t{1}}, {"transB", int64_t{1}}}));
+  EXPECT_EQ(run(g, {{1, 2}, {1, 4, 2, 5, 3, 6}}), (Floats{9, 12, 15}));
+}
+
 }  // namespace
 }  // namespace mrt
