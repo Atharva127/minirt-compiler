@@ -23,3 +23,31 @@ jobs:
         run: cmake --build build -j4
       - name: Test
         run: ctest --test-dir build --output-on-failure --no-tests=error
+
+  # Exports the real models and runs the tests that need them. The other jobs skip
+  # those tests.
+  real-models:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install protobuf
+        run: sudo apt-get update && sudo apt-get install -y libprotobuf-dev protobuf-compiler
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install Python packages
+        # The CPU index has PyTorch without the CUDA libraries, a much smaller download.
+        run: pip install -r tools/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Export the models
+        run: |
+          python tools/export_models.py
+          python tools/onnx_shapes.py models/resnet18.onnx models/resnet18.shapes
+          python tools/make_reference.py models/resnet18.onnx models/resnet18.ref
+          python tools/make_reference.py models/minilm.onnx models/minilm.ref
+          python tools/make_sentences.py models/minilm.onnx models/minilm.sentences
+      - name: Configure
+        run: cmake -S . -B build
+      - name: Build
+        run: cmake --build build -j4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
