@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 170" width="760" height="170" font-family="sans-serif" font-size="13"><rect width="760" height="170" rx="6" fill="#ffffff"/><text x="16" y="30" font-size="15" font-weight="600" fill="#1f1f1f">ResNet-18 on one CPU thread, by matrix multiply version</text>
+<text x="240" y="59" text-anchor="end" fill="#1f1f1f">1: three simple loops</text><path d="M250 44h416.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-416.0z" fill="#257de0"/><text x="678.0" y="59" fill="#5c5c5c">2,497 ms</text>
+<text x="240" y="87" text-anchor="end" fill="#1f1f1f">2: loop order changed</text><path d="M250 72h198.8a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-198.8z" fill="#257de0"/><text x="460.8" y="87" fill="#5c5c5c">1,206 ms</text>
+<text x="240" y="115" text-anchor="end" fill="#1f1f1f">3: cache blocking, packing</text><path d="M250 100h53.9a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-53.9z" fill="#257de0"/><text x="315.9" y="115" fill="#5c5c5c">344 ms</text>
+<text x="240" y="143" text-anchor="end" fill="#1f1f1f">4: AVX2 micro-kernel</text><path d="M250 128h13.8a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-13.8z" fill="#257de0"/><text x="275.8" y="143" fill="#5c5c5c">106 ms</text>
+<path d="M250 40V152" stroke="#c4c4c4"/></svg>
